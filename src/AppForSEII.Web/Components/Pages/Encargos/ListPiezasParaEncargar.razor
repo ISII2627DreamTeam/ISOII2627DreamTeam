@@ -1,0 +1,103 @@
+@page "/encargos/listpiezasparaencargar"
+@using AppForSEII.Web.API
+@inject AppForSEIIAPIClient API
+@inject EncargoStateContainer encargoState
+@inject NavigationManager navigation
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+
+<PageTitle>Encargar piezas</PageTitle>
+<h3>Piezas para encargar</h3>
+
+<div class="container">
+    <div class="row">
+        <div class="col-md-8">
+            <div class="mb-3">
+                <input class="form-control" @bind="nombrePieza" id="inputNombre" placeholder="Nombre" />
+                <select class="form-select" @bind="categoriaSeleccionada" id="selectCategoria">
+                    <option value="Todas">Todas</option>
+                    <option value="Decoracion">Decoración</option>
+                    <option value="MiniaturasYMaquetas">Miniaturas y maquetas</option>
+                    <option value="Repuestos">Repuestos</option>
+                    <option value="HerramientasYAccesorios">Herramientas y accesorios</option>
+                </select>
+                <button class="btn btn-primary" @onclick="SearchPiezas" id="searchPiezas">Buscar</button>
+            </div>
+
+            @if (piezas == null)
+            {
+                <p>Cargando...</p>
+            }
+            else if (!piezas.Any())
+            {
+                <p id="NoPiezas">No se han encontrado piezas.</p>
+            }
+            else
+            {
+                <table class="table" id="TableOfPiezas">
+                    <thead>
+                        <tr>
+                            <th>Nombre</th>
+                            <th>Categoría</th>
+                            <th>Peso</th>
+                            <th>Añadir</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var p in piezas)
+                        {
+                            <tr>
+                                <td>@p.Nombre</td>
+                                <td>@p.Categoria</td>
+                                <td>@p.Peso</td>
+                                <td><button class="btn btn-outline-secondary" @onclick="() => AddPieza(p)">Añadir</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+
+        <div class="col-md-4" hidden="@hideCarrito">
+            <h4>Carrito</h4>
+            @foreach (var pieza in encargoState.Piezas.ToList())
+            {
+                <button class="btn btn-light" @onclick="() => RemovePieza(pieza)">x @pieza.Nombre</button>
+            }
+            <button class="btn btn-primary" @onclick="FinalizarEncargo" id="finalizarEncargoButton">Finalizar encargo</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    private ICollection<PiezaParaEncargarDTO>? piezas;
+    private string? nombrePieza;
+    private string categoriaSeleccionada = "Todas";
+
+    private bool hideCarrito => encargoState.Piezas.Count == 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        piezas = await API.GetPiezasParaEncargarAsync(null, null);
+    }
+
+    protected async void SearchPiezas()
+    {
+        string? categoria = categoriaSeleccionada == "Todas" ? null : categoriaSeleccionada;
+        try
+        {
+            piezas = await API.GetPiezasParaEncargarAsync(nombrePieza, categoria);
+        }
+        catch (ApiException)
+        {
+            piezas = new List<PiezaParaEncargarDTO>();
+        }
+        StateHasChanged();
+    }
+
+    private void AddPieza(PiezaParaEncargarDTO pieza) => encargoState.AddPiezaToEncargo(pieza);
+
+    private void RemovePieza(PiezaParaEncargarDTO pieza) => encargoState.RemovePieza(pieza);
+
+    private void FinalizarEncargo() => navigation.NavigateTo("/encargos/crearencargo");
+}
