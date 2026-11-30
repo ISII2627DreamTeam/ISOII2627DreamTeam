@@ -1,0 +1,94 @@
+@page "/encargos/detailpiezaparaencargar"
+@using AppForSEII.Web.API
+@* Cliente de la API para obtener la pieza *@
+@inject AppForSEIIAPIClient API
+@* Obliga a iniciar sesión (precondición del caso de uso) *@
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+
+@* ===== 2. HTML ===== *@
+<PageTitle>Detalle de la pieza</PageTitle>
+<h3>Detalle de la pieza</h3>
+
+@* Si no hay pieza se muestra el error; si la hay, sus datos *@
+@if (pieza == null)
+{
+    <p id="ErrorPieza">@error</p>
+}
+else
+{
+    @* Datos de la pieza *@
+    <table class="table table-borderless table-sm">
+        <tr>
+            <th>Nombre</th>
+            <td id="NombrePieza">@pieza.Nombre</td>
+        </tr>
+        <tr>
+            <th>Categoría</th>
+            <td id="CategoriaPieza">@pieza.Categoria</td>
+        </tr>
+        <tr>
+            <th>Peso</th>
+            <td id="PesoPieza">@pieza.Peso g</td>
+        </tr>
+    </table>
+
+    @* Materiales con los que se puede imprimir la pieza *@
+    <h4>Materiales válidos</h4>
+    @if (!pieza.MaterialesValidos.Any())
+    {
+        <p id="NoMateriales">Esta pieza no tiene materiales válidos.</p>
+    }
+    else
+    {
+        <table class="table" id="MaterialesValidos">
+            <thead>
+                <tr>
+                    <th>Material</th>
+                    <th>Precio por gramo</th>
+                    <th>Stock (g)</th>
+                </tr>
+            </thead>
+            <tbody>
+                @* Una fila por cada material válido *@
+                @foreach (var material in pieza.MaterialesValidos)
+                {
+                    <tr id="Material_@material.Id">
+                        <td>@material.Nombre</td>
+                        <td>@material.PrecioPorGramo €</td>
+                        <td>@material.StockGramos</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+
+@* ===== 3. Lógica C# ===== *@
+@code {
+    // Id de la pieza que llega en la URL: ...detailpiezaparaencargar?PiezaID=1
+    [Parameter]
+    [SupplyParameterFromQuery]
+    public int PiezaID { get; set; }
+
+    // Pieza que se muestra en la página
+    private PiezaDetalleDTO? pieza;
+
+    // Mensaje si no se encuentra la pieza
+    private string error = "";
+
+    // Al abrir la página se pide la pieza a la API
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            pieza = await API.GetPiezaDetalleAsync(PiezaID);
+        }
+        catch (ApiException)
+        {
+            // La API devuelve 404 si no existe una pieza con ese Id
+            pieza = null;
+            error = $"No existe ninguna pieza con id = {PiezaID}";
+        }
+    }
+}
