@@ -17,6 +17,7 @@ namespace AppForSEII.Web
             if (!Compra.Lineas.Any(l => l.NombreAccesorio == accesorio.Nombre))
                 Compra.Lineas.Add(new LineaCompraAccesorioDTO()
                 {
+                    AccesorioId = accesorio.Id,
                     NombreAccesorio = accesorio.Nombre,
                     Cantidad = 1
                 });
