@@ -1,0 +1,137 @@
+@* ===== 1. Directivas ===== *@
+@page "/compraaccesorios/crearcompraaccesorios"
+@using AppForSEII.Web.API
+@* Cliente de la API para enviar la compra *@
+@inject AppForSEIIAPIClient API
+@* Carrito con los accesorios elegidos en la vista select *@
+@inject CompraAccesoriosStateContainer compraState
+@* Para ir al detalle o volver a la lista *@
+@inject NavigationManager navigation
+@* Obliga a iniciar sesión (precondición del caso de uso) *@
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+
+@* ===== 2. HTML ===== *@
+<PageTitle>Finalizar compra</PageTitle>
+<h3>Finalizar compra de accesorios</h3>
+
+@* EditForm: formulario de Blazor ligado al objeto "compra".
+   OnValidSubmit: solo llama a CrearCompra si los datos son válidos *@
+<EditForm Model="compra" OnValidSubmit="CrearCompra">
+
+    @* Comprueba los [Required] del DTO y muestra la lista de errores (FA 7.1) *@
+    <DataAnnotationsValidator />
+    <ValidationSummary class="alert alert-danger" />
+
+    @* Errores que devuelve la API (datos vacíos, falta de stock...) *@
+    <div class="alert alert-danger" role="alert" hidden="@hideErrors">
+        <p id="ErrorsShown">@errores</p>
+    </div>
+
+    @* Datos obligatorios del cliente (paso 5) *@
+    <div class="row g-3 mb-3">
+        <div class="col-md">
+            <label for="Nombre">Nombre</label>
+            <InputText @bind-Value="compra.NombreCliente" class="form-control" id="Nombre" />
+        </div>
+        <div class="col-md">
+            <label for="Apellidos">Apellidos</label>
+            <InputText @bind-Value="compra.ApellidosCliente" class="form-control" id="Apellidos" />
+        </div>
+    </div>
+    <div class="row g-3 mb-3">
+        <div class="col-md">
+            <label for="Direccion">Dirección de envío</label>
+            <InputText @bind-Value="compra.DireccionEnvio" class="form-control" id="Direccion" />
+        </div>
+        <div class="col-md">
+            <label for="Telefono">Número de teléfono</label>
+            <InputText @bind-Value="compra.NumeroTelefono" class="form-control" id="Telefono" />
+        </div>
+        <div class="col-md">
+            <label for="MetodoPago">Método de pago</label>
+            <InputSelect @bind-Value="compra.MetodoPago" class="form-select" id="MetodoPago">
+                <option value="@MetodoPago.TarjetaCredito">Tarjeta de crédito</option>
+                <option value="@MetodoPago.PayPal">PayPal</option>
+                <option value="@MetodoPago.Bizum">Bizum</option>
+            </InputSelect>
+        </div>
+    </div>
+
+    @* Accesorios del carrito (paso 5) *@
+    <h4>Accesorios seleccionados</h4>
+    <table class="table" id="TableOfLineas">
+        <thead>
+            <tr>
+                <th>Nombre</th>
+                <th>Cantidad</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var linea in compra.Lineas)
+            {
+                <tr id="Linea_@linea.NombreAccesorio">
+                    <td>@linea.NombreAccesorio</td>
+                    @* FA 5: el cliente puede cambiar las unidades de cada accesorio *@
+                    <td><InputNumber @bind-Value="linea.Cantidad" class="form-control" id="@($"cantidad_{linea.NombreAccesorio}")" /></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    @* FA 7.2: volver a la lista sin perder lo elegido (sigue en el StateContainer).
+       type="button" para que NO envíe el formulario *@
+    <button type="button" class="btn btn-outline-primary" @onclick="ModificarAccesorios" id="ModificarAccesorios">
+        Modificar accesorios
+    </button>
+
+    @* Paso 6: enviar el formulario. Desactivado si el carrito está vacío (FA 4) *@
+    <button type="submit" class="btn btn-primary" id="Submit" disabled="@carritoVacio">
+        Confirmar y pagar
+    </button>
+</EditForm>
+
+@* ===== 3. Lógica C# ===== *@
+@code {
+    // La compra que se edita es la del carrito (StateContainer)
+    private CompraAccesorioDTO compra => compraState.Compra;
+
+    // Sin accesorios no se puede confirmar
+    private bool carritoVacio => compra.Lineas.Count == 0;
+
+    // Errores devueltos por la API
+    private string errores = "";
+    private bool hideErrors => errores.Length == 0;
+
+    // FA 7.2: volver a la vista select
+    private void ModificarAccesorios()
+    {
+        navigation.NavigateTo("/compraaccesorios/listaccesoriosparacomprar");
+    }
+
+    // Paso 6: se ejecuta al pulsar "Confirmar y pagar" con los datos válidos
+    private async Task CrearCompra()
+    {
+        try
+        {
+            // Envía la compra a la API (POST)
+            var compraCreada = await API.CreateCompraAccesorioAsync(compra);
+
+            // Vacía el carrito para la siguiente compra
+            compraState.ClearCarrito();
+
+            // Paso 7: ir al detalle de la compra recién creada
+            navigation.NavigateTo($"/compraaccesorios/detailcompraaccesorios?CompraID={compraCreada.Id}");
+        }
+        catch (ApiException<ValidationProblemDetails> ex)
+        {
+            // La API devolvió 400 con la lista de errores (datos vacíos, sin stock...)
+            errores = string.Join(" ", ex.Result.Errors.Values.SelectMany(e => e));
+        }
+        catch (ApiException)
+        {
+            // Cualquier otro error de la API
+            errores = "Error al procesar la compra, inténtelo más tarde.";
+        }
+    }
+}

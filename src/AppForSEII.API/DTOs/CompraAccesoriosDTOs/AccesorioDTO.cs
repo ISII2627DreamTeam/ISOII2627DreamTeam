@@ -6,6 +6,7 @@ namespace AppForSEII.API.DTOs.CompraAccesoriosDTOs
 {
     public class AccesorioDTO
     {
+        public int Id { get; set; }
         // Atributo de validación (Data Annotation): El ModelState validará automáticamente 
         // que este string no tenga más de 100 caracteres antes de entrar al controlador.
         [StringLength(100)]
@@ -22,6 +23,7 @@ namespace AppForSEII.API.DTOs.CompraAccesoriosDTOs
 
         public AccesorioDTO(Accesorio accesorio)
         {
+            Id = accesorio.Id;
             Nombre = accesorio.Nombre;
             Categoria = accesorio.Categoria;
         }
