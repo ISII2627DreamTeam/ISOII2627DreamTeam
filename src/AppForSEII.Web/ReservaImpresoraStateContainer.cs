@@ -10,6 +10,9 @@ namespace AppForSEII.Web
             Lineas = new List<LineaReservaDTO>()
         };
 
+        // Aviso de impresoras que ya no están disponibles
+        public string AvisoDisponibilidad { get; set; } = "";
+
         // Añade una impresora sin duplicados y con una hora por defecto
         public void AddImpresoraToReserva(Impresora3DDTO impresora)
         {
@@ -79,6 +82,8 @@ namespace AppForSEII.Web
             {
                 Lineas = new List<LineaReservaDTO>()
             };
+
+            AvisoDisponibilidad = "";
         }
     }
 }
