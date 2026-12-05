@@ -1,0 +1,228 @@
+@page "/reservasimpresora/listimpresorasparareservar"
+@using AppForSEII.Web.API
+@inject AppForSEIIAPIClient API
+@inject ReservaImpresoraStateContainer reservaState
+@inject NavigationManager navigation
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+
+<PageTitle>Reservar impresoras</PageTitle>
+<h3>Impresoras para reservar</h3>
+
+<div class="container">
+    <div class="row">
+        <div class="col-md-8">
+
+            @* Filtros por nombre y tipo *@
+            <div class="mb-3">
+                <input class="form-control"
+                       @bind="nombreImpresora"
+                       id="inputNombre"
+                       placeholder="Nombre" />
+
+                <select class="form-select"
+                        @bind="tipoSeleccionado"
+                        id="selectTipo">
+                    <option value="Todos">Todos</option>
+                    <option value="Filamento">Filamento</option>
+                    <option value="Resina">Resina</option>
+                    <option value="Polimero">Polímero</option>
+                </select>
+
+                <button class="btn btn-primary"
+                        @onclick="SearchImpresoras"
+                        id="searchImpresoras">
+                    Buscar
+                </button>
+            </div>
+
+            @* Resultados de la búsqueda *@
+            @if (!string.IsNullOrEmpty(error))
+            {
+                <p class="alert alert-danger" id="ErrorImpresoras">
+                    @error
+                </p>
+            }
+            else if (impresoras == null)
+            {
+                <p>Cargando...</p>
+            }
+            else if (!impresoras.Any())
+            {
+                <p class="alert alert-warning" id="NoImpresoras">
+                    No hay impresoras disponibles para reservar.
+                </p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table" id="TableOfImpresoras">
+                        <thead>
+                            <tr>
+                                <th>Nombre</th>
+                                <th>Modelo</th>
+                                <th>Tipo</th>
+                                <th>Descripción</th>
+                                <th>Precio kWh</th>
+                                <th>Precio de reserva</th>
+                                <th>Añadir</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var i in impresoras)
+                            {
+                                <tr id="Impresora_@i.Id">
+                                    <td>@i.Nombre</td>
+                                    <td>@i.Modelo</td>
+                                    <td>@i.Tipo</td>
+                                    <td>@i.Descripcion</td>
+                                    <td>@i.PrecioKilovatioHora.ToString("N2") €</td>
+                                    <td>@i.PrecioReserva.ToString("N2") €</td>
+                                    <td>
+                                        <button class="btn btn-outline-secondary"
+                                                @onclick="() => AddImpresora(i)"
+                                                disabled="@reserva.Lineas.Any(l => l.Impresora3DId == i.Id)"
+                                                id="addImpresora_@i.Id">
+                                            Añadir
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+
+        @* Carrito de impresoras seleccionadas *@
+        <div class="col-md-4">
+            <h4>Carrito</h4>
+
+            @if (carritoVacio)
+            {
+                <p id="CarritoVacio">No hay impresoras seleccionadas.</p>
+            }
+            else
+            {
+                @foreach (var linea in reserva.Lineas)
+                {
+                    <div class="border rounded p-2 mb-2"
+                         id="Carrito_@linea.Impresora3DId">
+
+                        <p class="fw-bold">@linea.NombreImpresora</p>
+
+                        <p>
+                            Tiempo: @FormatearTiempo(linea.TiempoReserva)
+                        </p>
+
+                        <p>
+                            Subtotal: @linea.PrecioSubtotal.ToString("N2") €
+                        </p>
+
+                        <button class="btn btn-outline-danger btn-sm"
+                                @onclick="() => RemoveLinea(linea)"
+                                id="removeLinea_@linea.Impresora3DId">
+                            Eliminar
+                        </button>
+                    </div>
+                }
+            }
+
+            <p class="fw-bold" id="PrecioTotal">
+                Precio total: @reserva.PrecioTotal.ToString("N2") €
+            </p>
+
+            <button class="btn btn-primary"
+                    @onclick="ReservarImpresoras"
+                    disabled="@carritoVacio"
+                    id="reservarImpresorasButton">
+                Reservar impresoras
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    // Impresoras que se muestran en la tabla
+    private ICollection<Impresora3DDTO>? impresoras;
+
+    // Valores de los filtros
+    private string? nombreImpresora;
+    private string tipoSeleccionado = "Todos";
+
+    // Mensaje de error
+    private string error = "";
+
+    // El carrito se mantiene en el StateContainer
+    private ReservaImpresoraDTO reserva => reservaState.Reserva;
+    private bool carritoVacio => reserva.Lineas.Count == 0;
+
+    // Carga todas las impresoras al abrir la página
+    protected override async Task OnInitializedAsync()
+    {
+        await SearchImpresoras();
+    }
+
+    // Busca impresoras aplicando los filtros
+    private async Task SearchImpresoras()
+    {
+        error = "";
+        impresoras = null;
+
+        string? tipo = tipoSeleccionado == "Todos"
+            ? null : tipoSeleccionado;
+
+        string? nombre = string.IsNullOrWhiteSpace(nombreImpresora)
+            ? null : nombreImpresora.Trim();
+
+        try
+        {
+            impresoras = await API.GetImpresorasParaReservarAsync(nombre, tipo);
+        }
+        catch (ApiException)
+        {
+            error = "Error al consultar las impresoras.";
+        }
+        catch (HttpRequestException)
+        {
+            error = "No se ha podido conectar con el servidor.";
+        }
+    }
+
+    // Añade una impresora al carrito
+    private void AddImpresora(Impresora3DDTO impresora)
+    {
+        reservaState.AddImpresoraToReserva(impresora);
+    }
+
+    // Elimina una impresora del carrito
+    private void RemoveLinea(LineaReservaDTO linea)
+    {
+        reservaState.RemoveLineaReserva(linea);
+    }
+
+    // Convierte el tiempo de reserva a un formato legible
+    private static string FormatearTiempo(TiempoReserva tiempo)
+    {
+        return tiempo switch
+        {
+            TiempoReserva.UnaHora => "1 hora",
+            TiempoReserva.DosHoras => "2 horas",
+            TiempoReserva.TresHoras => "3 horas",
+            TiempoReserva.CuatroHoras => "4 horas",
+            TiempoReserva.CincoHoras => "5 horas",
+            TiempoReserva.UnDia => "1 día",
+            TiempoReserva.DosDias => "2 días",
+            _ => tiempo.ToString()
+        };
+    }
+
+    // Pasa a la página de creación de la reserva
+    private void ReservarImpresoras()
+    {
+        if (!carritoVacio)
+        {
+            navigation.NavigateTo("/reservasimpresora/createreservaimpresora");
+        }
+    }
+}
