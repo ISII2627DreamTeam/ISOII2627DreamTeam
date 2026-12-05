@@ -9,6 +9,14 @@
 <PageTitle>Reservar impresoras</PageTitle>
 <h3>Impresoras para reservar</h3>
 
+@* FA 7.4: aviso de impresoras no disponibles *@
+@if (!string.IsNullOrEmpty(reservaState.AvisoDisponibilidad))
+{
+    <p class="alert alert-warning" id="AvisoDisponibilidad">
+        @reservaState.AvisoDisponibilidad
+    </p>
+}
+
 <div class="container">
     <div class="row">
         <div class="col-md-8">
@@ -177,7 +185,24 @@
 
         try
         {
-            impresoras = await API.GetImpresorasParaReservarAsync(nombre, tipo);
+            var resultado = await API.GetImpresorasParaReservarAsync(nombre, tipo);
+            impresoras = resultado;
+
+            // FA 7.4: elimina las impresoras que ya no existen
+            // Solo se comprueba cuando se consulta el catálogo completo
+            if (!string.IsNullOrEmpty(reservaState.AvisoDisponibilidad)
+                && nombre == null && tipo == null)
+            {
+                var noDisponibles = reserva.Lineas
+                    .Where(l => !resultado.Any(
+                        i => i.Id == l.Impresora3DId))
+                    .ToList();
+
+                foreach (var linea in noDisponibles)
+                {
+                    reservaState.RemoveLineaReserva(linea);
+                }
+            }
         }
         catch (ApiException)
         {
@@ -222,6 +247,8 @@
     {
         if (!carritoVacio)
         {
+            reservaState.AvisoDisponibilidad = "";
+
             navigation.NavigateTo("/reservasimpresora/createreservaimpresora");
         }
     }
