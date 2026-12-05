@@ -1,0 +1,144 @@
+
+@page "/reservasimpresora/detailreservaimpresora"
+@using AppForSEII.Web.API
+@inject AppForSEIIAPIClient API
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+
+<PageTitle>Detalle de la reserva</PageTitle>
+
+<h3>@(reserva != null && string.IsNullOrEmpty(error)
+    ? "Reserva realizada"
+    : "Detalle de la reserva")</h3>
+
+@if (!string.IsNullOrEmpty(error))
+{
+    <p class="alert alert-danger" id="ErrorReserva">@error</p>
+}
+else if (reserva == null)
+{
+    <p>Cargando...</p>
+}
+else
+{
+    @* Datos del cliente y de la reserva *@
+    <table class="table table-borderless table-sm">
+        <tr>
+            <th>Nombre y apellidos</th>
+            <td id="NombreApellidos">@reserva.NombreCliente @reserva.ApellidosCliente</td>
+        </tr>
+        <tr>
+            <th>Dirección de facturación</th>
+            <td id="DireccionFacturacion">@reserva.DireccionFacturacion</td>
+        </tr>
+        <tr>
+            <th>Método de pago</th>
+            <td id="MetodoPago">@reserva.MetodoPago</td>
+        </tr>
+        <tr>
+            <th>Fecha de reserva</th>
+            <td id="FechaReserva">@reserva.FechaReserva.ToString("dd/MM/yyyy HH:mm")</td>
+        </tr>
+    </table>
+
+    @* Impresoras reservadas *@
+    <h4>Impresoras reservadas</h4>
+
+    <div class="table-responsive">
+        <table class="table" id="ImpresorasReservadas">
+            <thead>
+                <tr>
+                    <th>Nombre</th>
+                    <th>Modelo</th>
+                    <th>Tipo</th>
+                    <th>Descripción</th>
+                    <th>Tiempo de reserva</th>
+                    <th>Precio kWh</th>
+                    <th>Precio de reserva</th>
+                    <th>Subtotal</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var linea in reserva.Lineas)
+                {
+                    <tr id="Linea_@linea.Impresora3DId">
+                        <td>@linea.NombreImpresora</td>
+                        <td>@linea.Modelo</td>
+                        <td>@linea.Tipo</td>
+                        <td>@linea.Descripcion</td>
+                        <td>@FormatearTiempo(linea.TiempoReserva)</td>
+                        <td>@linea.PrecioKilovatioHora.ToString("N2") €</td>
+                        <td>@linea.PrecioReserva.ToString("N2") €</td>
+                        <td>@linea.PrecioSubtotal.ToString("N2") €</td>
+                    </tr>
+                }
+            </tbody>
+            <tfoot>
+                <tr>
+                    <th colspan="7" class="text-end">Precio total</th>
+                    <td id="PrecioTotal">@reserva.PrecioTotal.ToString("N2") €</td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+}
+
+@code {
+    // Identificador de la reserva recibido en la URL
+    [Parameter]
+    [SupplyParameterFromQuery]
+    public int ReservaID { get; set; }
+
+    // Reserva que se muestra en la página
+    private ReservaImpresoraDTO? reserva;
+
+    // Mensaje de error
+    private string error = "";
+
+    // Convierte el tiempo de reserva a un formato legible
+    private static string FormatearTiempo(TiempoReserva tiempo)
+    {
+        return tiempo switch
+        {
+            TiempoReserva.UnaHora => "1 hora",
+            TiempoReserva.DosHoras => "2 horas",
+            TiempoReserva.TresHoras => "3 horas",
+            TiempoReserva.CuatroHoras => "4 horas",
+            TiempoReserva.CincoHoras => "5 horas",
+            TiempoReserva.UnDia => "1 día",
+            TiempoReserva.DosDias => "2 días",
+            _ => tiempo.ToString()
+        };
+    }
+
+    // Obtiene los datos de la reserva mediante la API
+    protected override async Task OnParametersSetAsync()
+    {
+        reserva = null;
+        error = "";
+
+        // Comprueba que el identificador sea válido
+        if (ReservaID <= 0)
+        {
+            error = "El identificador de la reserva no es válido.";
+            return;
+        }
+
+        try
+        {
+            reserva = await API.GetReservaImpresoraAsync(ReservaID);
+        }
+        catch (ApiException ex) when (ex.StatusCode == 404)
+        {
+            error = $"No existe ninguna reserva con id = {ReservaID}";
+        }
+        catch (ApiException)
+        {
+            error = "Error al consultar la reserva.";
+        }
+        catch (HttpRequestException)
+        {
+            error = "No se ha podido conectar con el servidor.";
+        }
+    }
+}
