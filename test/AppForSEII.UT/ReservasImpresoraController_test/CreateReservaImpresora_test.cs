@@ -164,7 +164,7 @@ namespace AppForSEII.UT.ReservasImpresoraController_test
             // Arrange
             var controller = CrearController();
             var dto = CrearReservaDto();
-            dto.Lineas.Add(CrearLineaDto(999, TiempoReserva.UnaHora));
+            dto.Lineas.Add(new LineaReservaDTO(999, TiempoReserva.UnaHora));
 
             // Act
             var result = await controller.CreateReservaImpresora(dto);
@@ -180,9 +180,6 @@ namespace AppForSEII.UT.ReservasImpresoraController_test
             
         }
 
-        private object CrearReservaDto(object reserva)
-        {
-            throw new NotImplementedException();
-        }
+        
     }
 }
