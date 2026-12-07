@@ -62,7 +62,7 @@
                                 <td>@a.Nombre</td>
                                 <td>@a.Categoria</td>
                                 @* La lambda envía al método el accesorio de la fila pulsada *@
-                                <td><button class="btn btn-outline-secondary" @onclick="() => AddAccesorio(a)">Añadir</button></td>
+                                <td><button class="btn btn-outline-secondary" id="addAccesorio_@a.Nombre" @onclick="() => AddAccesorio(a)">Añadir</button></td>
                             </tr>
                         }
                     </tbody>
@@ -76,7 +76,7 @@
             @foreach (var linea in compra.Lineas)
             {
                 @* Al pulsar el botón se elimina el accesorio del carrito *@
-                <button class="btn btn-light" @onclick="() => RemoveLinea(linea)">x @linea.NombreAccesorio</button>
+                <button class="btn btn-light" id="removeAccesorio_@linea.NombreAccesorio" @onclick="() => RemoveLinea(linea)">x @linea.NombreAccesorio</button>
             }
 
             @* Acción: pasar a la página de crear la compra *@
