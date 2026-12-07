@@ -1,0 +1,140 @@
+@* ===== 1. Directivas ===== *@
+@page "/compramodelos3d/listmodelos3dparacomprar"
+@using AppForSEII.Web.API
+@* Cliente de la API para obtener los modelos 3D *@
+@inject AppForSEIIAPIClient API
+@* Carrito compartido entre páginas *@
+@inject Modelo3DStateContainer modeloState
+@* Permite cambiar de página desde el código *@
+@inject NavigationManager navigation
+@* Obliga a iniciar sesión (precondición del caso de uso) *@
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+
+@* ===== 2. HTML: cabecera, filtros, resultados y acciones ===== *@
+
+@* Cabecera *@
+<PageTitle>Comprar modelos 3D</PageTitle>
+<h3>Modelos 3D para comprar</h3>
+
+@* Rejilla de Bootstrap: 8 columnas para la lista y 4 para el carrito *@
+<div class="container">
+    <div class="row">
+        <div class="col-md-8">
+
+            @* Filtros por nombre y categoría *@
+            <div class="mb-3">
+                <input class="form-control" @bind="nombreModelo" id="inputNombre" placeholder="Nombre" />
+                <input class="form-control" @bind="categoriaModelo" id="inputCategoria" placeholder="Categoría" />
+                <button class="btn btn-primary" @onclick="SearchModelos3D" id="searchModelos3D">Buscar</button>
+            </div>
+
+            @* Resultados: mensaje mientras carga, si no hay modelos o la tabla con todos *@
+            @if (modelos == null)
+            {
+                <p>Cargando...</p>
+            }
+            else if (!modelos.Any())
+            {
+                <p id="NoModelos3D">No se han encontrado modelos 3D.</p>
+            }
+            else
+            {
+                <table class="table" id="TableOfModelos3D">
+                    <thead>
+                        <tr>
+                            <th>Nombre</th>
+                            <th>Categoría</th>
+                            <th>Formato</th>
+                            <th>Precio</th>
+                            <th>Añadir</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var m in modelos)
+                        {
+                            <tr id="ModeloData_@m.Nombre">
+                                <td>@m.Nombre</td>
+                                <td>@m.Categoría</td>
+                                <td>@m.Formato</td>
+                                <td>@m.Precio €</td>
+                                @* La lambda envía al método el modelo de la fila pulsada *@
+                                <td>
+                                    <button class="btn btn-outline-secondary"
+                                            id="modeloToBuy_@m.Nombre"
+                                            @onclick="() => SelectModelo(m)">
+                                        Añadir
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+
+        @* Carrito: se oculta si está vacío, así no se puede continuar con la compra *@
+        <div class="col-md-4" hidden="@hideCarrito">
+            <h4>Carrito</h4>
+            <button class="btn btn-light mb-2"
+                    id="removeModelo_@modelo.Nombre"
+                    @onclick="RemoveModelo">
+                x @modelo.Nombre (@modelo.Precio €)
+            </button>
+
+            @* Acción: pasar a la página de crear la compra *@
+            <div>
+                <button class="btn btn-primary"
+                        @onclick="FinalizarCompra"
+                        id="finalizarCompraButton">
+                    Finalizar compra
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@* ===== 3. Lógica C# ===== *@
+@code {
+    // Modelos 3D que se muestran en la tabla
+    private ICollection<Modelo3DDTO>? modelos;
+
+    // Valores de los filtros, enlazados con @bind
+    private string? nombreModelo;
+    private string? categoriaModelo;
+
+    // El carrito se guarda en el StateContainer
+    private Modelo3DDetailDTO modelo => modeloState.Modelo3D;
+    private bool hideCarrito => !modeloState.HasSelectedModelo;
+
+    // Al abrir la página se cargan todos los modelos 3D
+    protected override async Task OnInitializedAsync()
+    {
+        await SearchModelos3D();
+    }
+
+    // Busca los modelos 3D aplicando los filtros
+    private async Task SearchModelos3D()
+    {
+        try
+        {
+            modelos = await API.GetModelos3DAsync(nombreModelo, categoriaModelo);
+        }
+        catch (ApiException)
+        {
+            // Si la API falla, se muestra la lista vacía
+            modelos = new List<Modelo3DDTO>();
+        }
+    }
+
+    // Selecciona el modelo 3D en el carrito
+    private void SelectModelo(Modelo3DDTO modeloSeleccionado) =>
+        modeloState.SelectModelo3D(modeloSeleccionado);
+
+    // Quita el modelo 3D del carrito
+    private void RemoveModelo() => modeloState.ClearCarrito();
+
+    // Pasa a la página de crear la compra
+    private void FinalizarCompra() =>
+        navigation.NavigateTo("/compramodelos3d/crearcompramodelos3d");
+}

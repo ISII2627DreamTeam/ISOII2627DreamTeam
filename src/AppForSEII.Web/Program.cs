@@ -88,6 +88,9 @@ builder.Services.AddScoped<EncargoStateContainer>();
 //StateContainer para mantener el carrito de la reserva de impresoras entre páginas
 builder.Services.AddScoped<ReservaImpresoraStateContainer>();
 
+//StateContainer para mantener el carrito de la compra de modelos 3D entre páginas
+builder.Services.AddScoped<Modelo3DStateContainer>();
+
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.
