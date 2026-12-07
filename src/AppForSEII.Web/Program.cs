@@ -82,6 +82,12 @@ builder.Services.AddScoped<AppForSEIIAPIClient>(sp =>new AppForSEIIAPIClient(URI
 //StateContainer para mantener el carrito de la compra de accesorios entre páginas
 builder.Services.AddScoped<CompraAccesoriosStateContainer>();
 
+//StateContainer para mantener el carrito del encargo de piezas entre páginas
+builder.Services.AddScoped<EncargoStateContainer>();
+
+//StateContainer para mantener el carrito de la reserva de impresoras entre páginas
+builder.Services.AddScoped<ReservaImpresoraStateContainer>();
+
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.
