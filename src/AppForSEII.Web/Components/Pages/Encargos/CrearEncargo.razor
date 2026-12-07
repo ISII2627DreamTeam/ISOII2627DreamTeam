@@ -1,0 +1,203 @@
+@* ===== 1. Directivas ===== *@
+@page "/encargos/crearencargo"
+@using AppForSEII.Web.API
+@* Cliente de la API para pedir los materiales y enviar el encargo *@
+@inject AppForSEIIAPIClient API
+@* Carrito con las piezas elegidas en la vista select *@
+@inject EncargoStateContainer encargoState
+@* Para volver a la lista *@
+@inject NavigationManager navigation
+@* Obliga a iniciar sesión (precondición del caso de uso) *@
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+
+@* ===== 2. HTML ===== *@
+<PageTitle>Finalizar encargo</PageTitle>
+<h3>Finalizar encargo de piezas</h3>
+
+@* Mensaje cuando el encargo se ha creado bien *@
+@if (encargoCreado)
+{
+    <div class="alert alert-success" role="alert" id="EncargoCreado">
+        El encargo se ha realizado correctamente.
+    </div>
+}
+
+@* EditForm: formulario de Blazor ligado al objeto "encargo".
+   OnValidSubmit: solo llama a CrearEncargo si los datos son válidos *@
+<EditForm Model="encargo" OnValidSubmit="ConfirmarEncargo">
+
+    @* Comprueba los [Required] del DTO y muestra la lista de errores *@
+    <DataAnnotationsValidator />
+    <ValidationSummary class="alert alert-danger" />
+
+    @* Errores que devuelve la API (datos vacíos, dirección no válida, sin stock...) *@
+    <div class="alert alert-danger" role="alert" hidden="@hideErrors">
+        <p id="ErrorsShown">@errores</p>
+    </div>
+
+    @* Datos obligatorios del cliente *@
+    <div class="row g-3 mb-3">
+        <div class="col-md">
+            <label for="Nombre">Nombre</label>
+            <InputText @bind-Value="encargo.NombreCliente" class="form-control" id="Nombre" />
+        </div>
+        <div class="col-md">
+            <label for="Apellidos">Apellidos</label>
+            <InputText @bind-Value="encargo.ApellidosCliente" class="form-control" id="Apellidos" />
+        </div>
+    </div>
+    <div class="row g-3 mb-3">
+        <div class="col-md">
+            <label for="Direccion">Dirección de envío</label>
+            <InputText @bind-Value="encargo.DireccionEnvio" class="form-control" id="Direccion" placeholder="Calle..., Albacete, España" />
+        </div>
+        <div class="col-md">
+            <label for="Telefono">Número de teléfono</label>
+            <InputText @bind-Value="encargo.NumeroTelefono" class="form-control" id="Telefono" />
+        </div>
+        <div class="col-md">
+            <label for="MetodoPago">Método de pago</label>
+            <InputSelect @bind-Value="encargo.MetodoPago" class="form-select" id="MetodoPago">
+                <option value="@MetodoPago.TarjetaCredito">Tarjeta de crédito</option>
+                <option value="@MetodoPago.PayPal">PayPal</option>
+                <option value="@MetodoPago.Bizum">Bizum</option>
+            </InputSelect>
+        </div>
+    </div>
+    <div class="mb-3">
+        <label for="Descripcion">Descripción del encargo</label>
+        <InputTextArea @bind-Value="encargo.Descripcion" class="form-control" id="Descripcion" />
+    </div>
+
+    @* Piezas del carrito: para cada una se elige material y cantidad *@
+    <h4>Piezas seleccionadas</h4>
+    <table class="table" id="TableOfLineas">
+        <thead>
+            <tr>
+                <th>Pieza</th>
+                <th>Material</th>
+                <th>Cantidad</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var linea in encargo.LineasEncargo)
+            {
+                <tr id="Linea_@linea.PiezaId">
+                    <td>@NombrePieza(linea.PiezaId)</td>
+                    <td>
+                        @* Solo se ofrecen los materiales válidos de esa pieza *@
+                        <InputSelect @bind-Value="linea.MaterialId" class="form-select" id="@($"material_{linea.PiezaId}")">
+                            <option value="0">Elige un material</option>
+                            @foreach (var material in MaterialesDe(linea.PiezaId))
+                            {
+                                <option value="@material.Id">@material.Nombre (@material.PrecioPorGramo €/g)</option>
+                            }
+                        </InputSelect>
+                    </td>
+                    @* El cliente puede cambiar las unidades de cada pieza *@
+                    <td><InputNumber @bind-Value="linea.Cantidad" class="form-control" id="@($"cantidad_{linea.PiezaId}")" /></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    @* Volver a la lista sin perder lo elegido (sigue en el StateContainer).
+       type="button" para que NO envíe el formulario *@
+    <button type="button" class="btn btn-outline-primary" @onclick="ModificarPiezas" id="ModificarPiezas">
+        Modificar piezas
+    </button>
+
+    @* Enviar el formulario. Desactivado si el carrito está vacío *@
+    <button type="submit" class="btn btn-primary" id="Submit" disabled="@carritoVacio">
+        Confirmar encargo
+    </button>
+</EditForm>
+
+@* ===== 3. Lógica C# ===== *@
+@code {
+    // El encargo que se edita es el del carrito (StateContainer)
+    private EncargoParaCrearDTO encargo => encargoState.Encargo;
+
+    // Sin piezas no se puede confirmar
+    private bool carritoVacio => encargo.LineasEncargo.Count == 0;
+
+    // Errores devueltos por la API
+    private string errores = "";
+    private bool hideErrors => errores.Length == 0;
+
+    // Se pone a true cuando la API crea el encargo
+    private bool encargoCreado = false;
+
+    // Materiales válidos de cada pieza (clave = Id de la pieza)
+    private Dictionary<int, ICollection<MaterialParaDetalleDTO>> materialesPorPieza = new();
+
+    // Al abrir la página se piden a la API los materiales válidos de cada pieza
+    protected override async Task OnInitializedAsync()
+    {
+        foreach (var pieza in encargoState.Piezas)
+        {
+            try
+            {
+                var detalle = await API.GetPiezaDetalleAsync(pieza.Id);
+                materialesPorPieza[pieza.Id] = detalle.MaterialesValidos;
+            }
+            catch (ApiException)
+            {
+                materialesPorPieza[pieza.Id] = new List<MaterialParaDetalleDTO>();
+            }
+        }
+    }
+
+    // Nombre de la pieza para mostrarlo en la tabla
+    private string NombrePieza(int piezaId) =>
+        encargoState.Piezas.FirstOrDefault(p => p.Id == piezaId)?.Nombre ?? "";
+
+    // Materiales válidos de una pieza (lista vacía si no se han podido cargar)
+    private IEnumerable<MaterialParaDetalleDTO> MaterialesDe(int piezaId) =>
+        materialesPorPieza.TryGetValue(piezaId, out var materiales) ? materiales : new List<MaterialParaDetalleDTO>();
+
+    // Volver a la vista select
+    private void ModificarPiezas()
+    {
+        navigation.NavigateTo("/encargos/listpiezasparaencargar");
+    }
+
+    // Se ejecuta al pulsar "Confirmar encargo" con los datos válidos
+    private async Task ConfirmarEncargo()
+    {
+        errores = "";
+
+        // Cada pieza necesita un material elegido
+        if (encargo.LineasEncargo.Any(l => l.MaterialId == 0))
+        {
+            errores = "Debes elegir un material para cada pieza.";
+            return;
+        }
+
+        try
+        {
+            // Envía el encargo a la API (POST)
+            await API.PostEncargoImpresionAsync(encargo);
+
+            // Vacía el carrito para el siguiente encargo
+            encargoState.ClearCarrito();
+            encargoCreado = true;
+        }
+        catch (ApiException<ValidationProblemDetails> ex)
+        {
+            // La API devolvió 400 con la lista de errores (datos vacíos, dirección no válida...)
+            errores = string.Join(" ", ex.Result.Errors.Values.SelectMany(e => e));
+        }
+        catch (ApiException<string> ex)
+        {
+            // La API devolvió 409 (conflicto) con un mensaje
+            errores = ex.Result;
+        }
+        catch (ApiException)
+        {
+            // Cualquier otro error de la API
+            errores = "Error al procesar el encargo, inténtelo más tarde.";
+        }
+    }
+}
