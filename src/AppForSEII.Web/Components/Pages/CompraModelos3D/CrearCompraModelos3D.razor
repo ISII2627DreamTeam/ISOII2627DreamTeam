@@ -1,0 +1,196 @@
+@* ===== 1. Directivas ===== *@
+@page "/compramodelos3d/crearcompramodelos3d"
+@using AppForSEII.Web.API
+@* Cliente de la API para enviar el modelo 3D *@
+@inject AppForSEIIAPIClient API
+@* Estado compartido con el modelo seleccionado en la vista Select *@
+@inject Modelo3DStateContainer modeloState
+@* Para ir al detalle o volver a la lista *@
+@inject NavigationManager navigation
+@* Obliga a iniciar sesión (precondición del caso de uso) *@
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+
+@* ===== 2. HTML ===== *@
+<PageTitle>Finalizar compra</PageTitle>
+<h3>Finalizar compra de modelo 3D</h3>
+
+@* EditForm ligado al objeto "modelo" del StateContainer *@
+<EditForm Model="modelo" OnValidSubmit="CrearModelo3D">
+
+    @* Comprueba las anotaciones de validación del DTO *@
+    <DataAnnotationsValidator />
+    <ValidationSummary class="alert alert-danger" />
+
+    @* Errores devueltos por la API (p. ej., falta de licencias o campos inválidos) *@
+    <div class="alert alert-danger" role="alert" hidden="@hideErrors">
+        <p id="ErrorsShown">@errores</p>
+    </div>
+
+    @* Datos principales del modelo 3D *@
+    <div class="row g-3 mb-3">
+        <div class="col-md">
+            <label for="Nombre">Nombre</label>
+            <InputText @bind-Value="modelo.Nombre" class="form-control" id="Nombre" />
+        </div>
+        <div class="col-md">
+            <label for="Categoria">Categoría</label>
+            <InputText @bind-Value="modelo.Categoria" class="form-control" id="Categoria" />
+        </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-md">
+            <label for="Formato">Formato</label>
+            <InputSelect @bind-Value="modelo.Formato" class="form-select" id="Formato">
+                @foreach (var formato in Enum.GetValues<FormatoModelo3D>())
+                {
+                    <option value="@formato">@formato</option>
+                }
+            </InputSelect>
+        </div>
+        <div class="col-md">
+            <label for="Precio">Precio (€)</label>
+            <InputNumber @bind-Value="modelo.Precio" class="form-control" id="Precio" />
+        </div>
+    </div>
+
+    @* Sección de licencias (obligatorio al menos una en PostModelo3D) *@
+    <h4>Licencias del modelo 3D</h4>
+    <div class="row g-3 mb-3 align-items-end">
+        <div class="col-md-5">
+            <label for="NombreLicencia">Nombre de la licencia</label>
+            <input type="text" @bind="nuevaLicenciaNombre" class="form-control" id="NombreLicencia" placeholder="Ej: Licencia Comercial" />
+        </div>
+        <div class="col-md-4">
+            <label for="FechaExpiracionLicencia">Fecha de expiración</label>
+            <input type="date" @bind="nuevaLicenciaFecha" class="form-control" id="FechaExpiracionLicencia" />
+        </div>
+        <div class="col-md-3">
+            @* type="button" para que añada la licencia sin enviar el formulario *@
+            <button type="button" class="btn btn-outline-secondary w-100" @onclick="AddLicencia" id="AddLicenciaButton">
+                Añadir licencia
+            </button>
+        </div>
+    </div>
+
+    @if (modelo.Licencias == null || !modelo.Licencias.Any())
+    {
+        <p id="SinLicencias">No hay licencias añadidas. Debes incluir al menos una.</p>
+    }
+    else
+    {
+        <table class="table" id="TableOfLicencias">
+            <thead>
+                <tr>
+                    <th>Nombre</th>
+                    <th>Fecha de expiración</th>
+                    <th>Eliminar</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var licencia in modelo.Licencias)
+                {
+                    <tr id="Licencia_@licencia.Nombre">
+                        <td>@licencia.Nombre</td>
+                        <td>@licencia.FechaExpiracion.ToString("dd/MM/yyyy")</td>
+                        <td>
+                            <button type="button"
+                                    class="btn btn-outline-danger btn-sm"
+                                    id="@($"removeLicencia_{licencia.Nombre}")"
+                                    @onclick="() => RemoveLicencia(licencia)">
+                                Quitar
+                            </button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+
+    @* Volver al Select sin perder lo seleccionado en el StateContainer *@
+    <button type="button" class="btn btn-outline-primary" @onclick="ModificarModelo" id="ModificarModelo">
+        Modificar modelo
+    </button>
+
+    @* Enviar el formulario *@
+    <button type="submit" class="btn btn-primary" id="Submit">
+        Confirmar compra
+    </button>
+</EditForm>
+
+@* ===== 3. Lógica C# ===== *@
+@code {
+    // El modelo 3D que se edita y envía es el guardado en el StateContainer
+    private Modelo3DDetailDTO modelo => modeloState.Modelo3D;
+
+    // Campos temporales para añadir cada licencia a la lista
+    private string nuevaLicenciaNombre = "";
+    private DateTime nuevaLicenciaFecha = DateTime.Today.AddYears(1);
+
+    // Errores devueltos por la API o de validación
+    private string errores = "";
+    private bool hideErrors => errores.Length == 0;
+
+    // Añade una licencia al modelo en el StateContainer
+    private void AddLicencia()
+    {
+        if (string.IsNullOrWhiteSpace(nuevaLicenciaNombre))
+        {
+            errores = "El nombre de la licencia es obligatorio.";
+            return;
+        }
+
+        errores = "";
+        modeloState.AddLicenciaToModelo3D(new LicenciaModelo3DDTO
+        {
+            Nombre = nuevaLicenciaNombre.Trim(),
+            FechaExpiracion = nuevaLicenciaFecha
+        });
+        nuevaLicenciaNombre = "";
+    }
+
+    // Quita una licencia de la lista
+    private void RemoveLicencia(LicenciaModelo3DDTO licencia)
+    {
+        modeloState.RemoveLicenciaFromModelo3D(licencia);
+    }
+
+    // Flujo alternativo: volver a la vista Select sin perder el carrito
+    private void ModificarModelo()
+    {
+        navigation.NavigateTo("/compramodelos3d/listmodelos3dparacomprar");
+    }
+
+    // Envía el modelo 3D con sus licencias a la API (POST)
+    private async Task CrearModelo3D()
+    {
+        errores = "";
+        try
+        {
+            var modeloCreado = await API.PostModelo3DAsync(modelo);
+
+            // Reinicia el StateContainer tras guardar en BD
+            modeloState.Modelo3DProcessed();
+
+            // Redirige a la vista Details con el ID recién creado
+            navigation.NavigateTo($"/compramodelos3d/detailmodelo3d?Modelo3DID={modeloCreado.Id}");
+        }
+        catch (ApiException<ValidationProblemDetails> ex)
+        {
+            // La API devolvió 400 con los errores de validación (p. ej., sin licencias)
+            if (ex.Result?.Errors != null)
+            {
+                errores = string.Join(" ", ex.Result.Errors.Values.SelectMany(e => e));
+            }
+            else
+            {
+                errores = "Error de validación al crear el modelo 3D.";
+            }
+        }
+        catch (ApiException)
+        {
+            errores = "Error al procesar la compra, inténtelo más tarde.";
+        }
+    }
+}
