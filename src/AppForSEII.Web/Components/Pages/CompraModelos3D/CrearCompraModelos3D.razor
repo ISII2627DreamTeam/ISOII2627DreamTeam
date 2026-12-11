@@ -27,6 +27,15 @@
         <p id="ErrorsShown">@errores</p>
     </div>
 
+    @* FA 7.4: avisa si alguna licencia expira en el próximo mes *@
+    @if (licenciasProximasAExpirar.Any())
+    {
+        <div class="alert alert-warning" role="alert" id="WarningLicenciaExpiracion">
+            Atención: las siguientes licencias expiran en el próximo mes:
+            @string.Join(", ", licenciasProximasAExpirar.Select(l => $"{l.Nombre} (límite: {l.FechaExpiracion:dd/MM/yyyy})"))
+        </div>
+    }
+
     @* Datos principales del modelo 3D *@
     <div class="row g-3 mb-3">
         <div class="col-md">
@@ -131,6 +140,13 @@
     // Errores devueltos por la API o de validación
     private string errores = "";
     private bool hideErrors => errores.Length == 0;
+
+    // FA 7.4: licencias cuya fecha de expiración está dentro del próximo mes
+    private List<LicenciaModelo3DDTO> licenciasProximasAExpirar =>
+        modelo.Licencias?
+            .Where(l => l.FechaExpiracion.Date <= DateTime.Today.AddMonths(1))
+            .ToList()
+        ?? new List<LicenciaModelo3DDTO>();
 
     // Añade una licencia al modelo en el StateContainer
     private void AddLicencia()
