@@ -19,6 +19,9 @@ namespace AppForSEII.Web
                 {
                     AccesorioId = accesorio.Id,
                     NombreAccesorio = accesorio.Nombre,
+                    Categoria = accesorio.Categoria,
+                    Compatibilidad = accesorio.Compatibilidad,
+                    PrecioUnidad = accesorio.Precio,
                     Cantidad = 1
                 });
         }

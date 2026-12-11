@@ -102,7 +102,7 @@ namespace AppForSEII.API.Controllers
                 // VALIDACIÓN B: Comprueba que haya suficiente stock disponible para la cantidad solicitada.
                 if (accesorio.CantidadDisponible < lineaDto.Cantidad)
                 {
-                    ModelState.AddModelError("Stock", $"No hay stock suficiente para el accesorio {accesorio.Nombre}.");
+                    ModelState.AddModelError("Stock", $"No hay stock suficiente para el accesorio {accesorio.Nombre}. Cantidad máxima disponible: {accesorio.CantidadDisponible}.");
                     return BadRequest(new ValidationProblemDetails(ModelState));
                 }
                 // Crea la línea de compra real. IMPORTANTE: Usa el precio de la base de datos (accesorio.Precio), no del cliente.

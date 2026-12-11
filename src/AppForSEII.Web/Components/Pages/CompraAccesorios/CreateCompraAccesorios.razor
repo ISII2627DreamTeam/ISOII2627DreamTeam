@@ -64,7 +64,11 @@
         <thead>
             <tr>
                 <th>Nombre</th>
+                <th>Categoría</th>
+                <th>Compatibilidad</th>
                 <th>Cantidad</th>
+                <th>Precio por unidad</th>
+                <th>Subtotal</th>
             </tr>
         </thead>
         <tbody>
@@ -72,11 +76,23 @@
             {
                 <tr id="Linea_@linea.NombreAccesorio">
                     <td>@linea.NombreAccesorio</td>
+                    <td>@linea.Categoria</td>
+                    <td>@linea.Compatibilidad</td>
                     @* FA 5: el cliente puede cambiar las unidades de cada accesorio *@
                     <td><InputNumber @bind-Value="linea.Cantidad" class="form-control" id="@($"cantidad_{linea.NombreAccesorio}")" /></td>
+                    <td>@linea.PrecioUnidad €</td>
+                    @* FA 5: el subtotal se recalcula al cambiar las unidades *@
+                    <td id="@($"subtotal_{linea.NombreAccesorio}")">@(linea.PrecioUnidad * linea.Cantidad) €</td>
                 </tr>
             }
         </tbody>
+        <tfoot>
+            @* FA 5: el precio total se recalcula al cambiar las unidades *@
+            <tr>
+                <th colspan="5" class="text-end">Precio total</th>
+                <td id="PrecioTotal">@compra.Lineas.Sum(l => l.PrecioUnidad * l.Cantidad) €</td>
+            </tr>
+        </tfoot>
     </table>
 
     @* FA 7.2: volver a la lista sin perder lo elegido (sigue en el StateContainer).

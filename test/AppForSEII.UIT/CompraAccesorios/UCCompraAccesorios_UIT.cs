@@ -54,17 +54,20 @@ namespace AppForSEII.UIT.CompraAccesorios
         public void UC1_1_FB_CompraCorrecta()
         {
             // Arrange
-            var expectedLineas = new List<string[]> { new string[] { boquilla, "2" } };
+            var expectedLineas = new List<string[]> { new string[] { boquilla, "Boquillas", "Ender 3", "2" } };
 
             // Act
             InitialStepsForCompraAccesorios();
+            // Select
             listPO.AddAccesorio(boquilla);
             listPO.FinalizarCompra();
+            // Create
             createPO.RellenarDatos("Peter", "Jackson", "Calle Mayor 1", "666111222", "Bizum");
             createPO.ModificarCantidad(boquilla, "2");
             createPO.Confirmar();
 
             // Assert
+            // Detail
             Assert.True(detailPO.CheckDatosCompra("Peter Jackson", "Calle Mayor 1", "666111222", "Bizum"));
             Assert.True(detailPO.CheckAccesoriosComprados(expectedLineas));
         }
@@ -83,9 +86,11 @@ namespace AppForSEII.UIT.CompraAccesorios
 
             // Act
             InitialStepsForCompraAccesorios();
+            // Select
             listPO.BuscarAccesorios(filtroNombre, filtroCategoria);
 
             // Assert
+            // Select
             Assert.True(listPO.CheckListaAccesorios(expectedAccesorios));
         }
 
@@ -96,9 +101,11 @@ namespace AppForSEII.UIT.CompraAccesorios
         {
             // Act
             InitialStepsForCompraAccesorios();
+            // Select
             listPO.BuscarAccesorios("NoExiste", "Todas");
 
             // Assert
+            // Select
             Assert.True(listPO.CheckNoAccesorios("No se han encontrado accesorios."));
         }
 
@@ -109,10 +116,12 @@ namespace AppForSEII.UIT.CompraAccesorios
         {
             // Act
             InitialStepsForCompraAccesorios();
+            // Select
             listPO.AddAccesorio(alicates);
             listPO.RemoveAccesorioDelCarrito(alicates);
 
             // Assert
+            // Select
             Assert.False(listPO.IsFinalizarCompraVisible());
         }
 
@@ -123,12 +132,15 @@ namespace AppForSEII.UIT.CompraAccesorios
         {
             // Act
             InitialStepsForCompraAccesorios();
+            // Select
             listPO.AddAccesorio(alicates);
             listPO.FinalizarCompra();
+            // Create
             createPO.RellenarDatos("", "Jackson", "Calle Mayor 1", "666111222", "PayPal");
             createPO.Confirmar();
 
             // Assert
+            // Create
             Assert.True(createPO.CheckValidationErrors("NombreCliente"));
         }
 
@@ -145,14 +157,18 @@ namespace AppForSEII.UIT.CompraAccesorios
 
             // Act
             InitialStepsForCompraAccesorios();
+            // Select
             listPO.AddAccesorio(boquilla);
             listPO.FinalizarCompra();
+            // Create
             createPO.RellenarDatos("Peter", "Jackson", "Calle Mayor 1", "666111222", "PayPal");
             createPO.ModificarAccesorios();
+            // Select
             listPO.AddAccesorio(alicates);
             listPO.FinalizarCompra();
 
             // Assert
+            // Create
             Assert.Equal("Peter", createPO.GetNombre());
             Assert.True(createPO.CheckLineas(expectedLineas));
         }
@@ -164,14 +180,31 @@ namespace AppForSEII.UIT.CompraAccesorios
         {
             // Act
             InitialStepsForCompraAccesorios();
+            // Select
             listPO.AddAccesorio(alicates);
             listPO.FinalizarCompra();
+            // Create
             createPO.RellenarDatos("Peter", "Jackson", "Calle Mayor 1", "666111222", "TarjetaCredito");
             createPO.ModificarCantidad(alicates, "1000");
             createPO.Confirmar();
 
             // Assert
-            Assert.True(createPO.CheckErrorsShown($"No hay stock suficiente para el accesorio {alicates}."));
+            // Create
+            Assert.True(createPO.CheckErrorsShown($"No hay stock suficiente para el accesorio {alicates}. Cantidad máxima disponible: 30."));
+        }
+
+        // UC1_8: FA 2.1. No hay accesorios con stock
+        // Requiere que ningún accesorio tenga stock (CantidadDisponible = 0)
+        [Fact]
+        [Trait("LevelTesting", "Funcional Testing")]
+        public void UC1_8_FA2_1_SinAccesoriosConStock()
+        {
+            // Act
+            InitialStepsForCompraAccesorios();
+
+            // Assert
+            // Select
+            Assert.True(listPO.CheckNoAccesorios("No se han encontrado accesorios."));
         }
     }
 }
