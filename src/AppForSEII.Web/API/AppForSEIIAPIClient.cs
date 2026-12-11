@@ -1622,6 +1622,15 @@ namespace AppForSEII.Web.API
         [Newtonsoft.Json.JsonConverter(typeof(Newtonsoft.Json.Converters.StringEnumConverter))]
         public CategoriaAccesorio Categoria { get; set; }
 
+        [Newtonsoft.Json.JsonProperty("compatibilidad", Required = Newtonsoft.Json.Required.Default, NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public string Compatibilidad { get; set; }
+
+        [Newtonsoft.Json.JsonProperty("cantidadDisponible", Required = Newtonsoft.Json.Required.DisallowNull, NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public int CantidadDisponible { get; set; }
+
+        [Newtonsoft.Json.JsonProperty("precio", Required = Newtonsoft.Json.Required.DisallowNull, NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public double Precio { get; set; }
+
     }
 
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
@@ -1845,6 +1854,13 @@ namespace AppForSEII.Web.API
 
         [Newtonsoft.Json.JsonProperty("nombreAccesorio", Required = Newtonsoft.Json.Required.Default, NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
         public string NombreAccesorio { get; set; }
+
+        [Newtonsoft.Json.JsonProperty("categoria", Required = Newtonsoft.Json.Required.DisallowNull, NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        [Newtonsoft.Json.JsonConverter(typeof(Newtonsoft.Json.Converters.StringEnumConverter))]
+        public CategoriaAccesorio Categoria { get; set; }
+
+        [Newtonsoft.Json.JsonProperty("compatibilidad", Required = Newtonsoft.Json.Required.Default, NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public string Compatibilidad { get; set; }
 
         [Newtonsoft.Json.JsonProperty("cantidad", Required = Newtonsoft.Json.Required.Always)]
         [System.ComponentModel.DataAnnotations.Range(1, 2147483647)]
