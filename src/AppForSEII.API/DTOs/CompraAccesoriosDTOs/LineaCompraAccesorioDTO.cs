@@ -10,6 +10,10 @@ namespace AppForSEII.API.DTOs.CompraAccesoriosDTOs
         public int AccesorioId { get; set; }
         
         public string NombreAccesorio { get; set; }
+
+        // Datos del accesorio que el CU pide mostrar en los pasos 5 y 7
+        public CategoriaAccesorio Categoria { get; set; }
+        public string? Compatibilidad { get; set; }
         
         [Required]
         [Range(1, int.MaxValue)]
@@ -51,6 +55,8 @@ namespace AppForSEII.API.DTOs.CompraAccesoriosDTOs
         {
             AccesorioId = linea.AccesorioId;
             NombreAccesorio = linea.Accesorio.Nombre;
+            Categoria = linea.Accesorio.Categoria;
+            Compatibilidad = linea.Accesorio.Compatibilidad;
             Cantidad = linea.Cantidad;
             PrecioUnidad = linea.PrecioUnidad;
             Subtotal = linea.Subtotal;
