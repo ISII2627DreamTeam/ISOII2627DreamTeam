@@ -37,6 +37,10 @@ namespace AppForSEII.API.DTOs.EncargoParaCrearDTOs
             LineasEncargo = lineasEncargo;
         }
 
+        // Id del encargo creado: lo rellena la API después de guardarlo (POST) para que la Web pueda
+        // mostrar la vista del encargo realizado (paso 7). No se compara en Equals.
+        public int Id { get; set; }
+
         // Data Annotation [Required]: obliga a que el campo viaje en el JSON.
         // AllowEmptyStrings = false impide que se envíe una cadena en blanco ("").
         [Required(AllowEmptyStrings = false, ErrorMessage = "El nombre es obligatorio")]
@@ -48,7 +52,7 @@ namespace AppForSEII.API.DTOs.EncargoParaCrearDTOs
         [Required(AllowEmptyStrings = false, ErrorMessage = "La dirección de envío es obligatoria")]
         public string DireccionEnvio { get; set; }
 
-                // El número de teléfono es un dato obligatorio del cliente (paso 5 y FA 7.1).
+        // El número de teléfono es un dato obligatorio del cliente (paso 5 y FA 7.1).
         [Required(AllowEmptyStrings = false, ErrorMessage = "El número de teléfono es obligatorio")]
         public string NumeroTelefono { get; set; }
 
@@ -87,4 +91,4 @@ namespace AppForSEII.API.DTOs.EncargoParaCrearDTOs
             return HashCode.Combine(NombreCliente, ApellidosCliente, DireccionEnvio, NumeroTelefono, Descripcion, MetodoPago, LineasEncargo);
         }
     }
-}
+}

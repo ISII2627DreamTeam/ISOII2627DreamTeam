@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Net;
 using AppForSEII.API.DTOs.EncargoParaCrearDTOs;
 using AppForSEII.API.DTOs.PiezaDetalleDTOs;
+using AppForSEII.API.DTOs.EncargoDetalleDTOs;
 
 namespace AppForSEII.API.Controllers
 {
@@ -75,6 +76,7 @@ namespace AppForSEII.API.Controllers
                     piezaDTO.MaterialPorDefectoId = materialElegido.Id;
                     piezaDTO.MaterialPorDefecto = materialElegido.Nombre;
                     piezaDTO.PrecioUnidad = pieza.Peso * materialElegido.PrecioPorGramo;
+                    piezaDTO.CantidadDisponible = (int)Math.Floor(materialElegido.StockGramos / pieza.Peso);
                 }
 
                 piezasDTO.Add(piezaDTO);
@@ -189,9 +191,58 @@ namespace AppForSEII.API.Controllers
         _context.EncargosImpresion.Add(encargo);
         await _context.SaveChangesAsync();
 
-        // 5. Devolver código HTTP 201 Created junto con el ID del encargo creado y el DTO
-        return CreatedAtAction(nameof(PostEncargoImpresion), new { id = encargo.Id }, encargoDTO);
+        // 5. Devolver código HTTP 201 Created junto con el ID del encargo creado y el DTO.
+        // El Id se copia en el DTO para que la Web pueda abrir la vista del encargo realizado (paso 7).
+        encargoDTO.Id = encargo.Id;
+        return CreatedAtAction(nameof(GetEncargo), new { id = encargo.Id }, encargoDTO);
     }
+
+        // PASO 7: Método GET para consultar un encargo realizado con sus piezas, materiales y precios.
+        // Ruta: GET api/Encargos/GetEncargo?id=...
+        [HttpGet]
+        [Route("[action]")]
+        [ProducesResponseType(typeof(EncargoDetalleDTO), (int)HttpStatusCode.OK)]
+        [ProducesResponseType((int)HttpStatusCode.NotFound)]
+        public async Task<IActionResult> GetEncargo(int id)
+        {
+            // Busca el encargo por su Id con sus líneas, la pieza y el material de cada línea,
+            // y lo proyecta a EncargoDetalleDTO usando los constructores parametrizados.
+            var encargoDTO = await _context.EncargosImpresion
+                .Include(e => e.LineasEncargo).ThenInclude(l => l.Pieza)
+                .Include(e => e.LineasEncargo).ThenInclude(l => l.MaterialSeleccionado)
+                .Where(e => e.Id == id)
+                .Select(e => new EncargoDetalleDTO(
+                    e.Id,
+                    e.NombreCliente,
+                    e.ApellidosCliente,
+                    e.DireccionEnvio,
+                    e.NumeroTelefono,
+                    e.Descripcion,
+                    e.MetodoPago,
+                    e.FechaEncargo,
+                    e.PrecioTotal,
+                    e.LineasEncargo.Select(l => new LineaEncargoDetalleDTO(
+                        l.Pieza.Nombre,
+                        l.Pieza.Categoria,
+                        l.Pieza.Peso,
+                        l.MaterialSeleccionado.Nombre,
+                        l.Cantidad,
+                        l.PrecioUnidad,
+                        l.Subtotal
+                    )).ToList()
+                ))
+                .FirstOrDefaultAsync();
+
+            // Si no existe ningún encargo con ese Id, se registra el error y se devuelve HTTP 404 NotFound.
+            if (encargoDTO == null)
+            {
+                _logger.LogError($"Error: EncargoImpresion with id {id} does not exist");
+                return NotFound();
+            }
+
+            // Si existe, devuelve HTTP 200 OK con los datos del encargo.
+            return Ok(encargoDTO);
+        }
     // GET: api/Encargos/GetPiezaDetalle
         // Método GET para obtener todos los detalles de una pieza concreta y sus materiales compatibles a partir de su ID.
         [HttpGet]
@@ -230,4 +281,4 @@ namespace AppForSEII.API.Controllers
             return Ok(piezaDetalleDTO);
         }
     }
-}
+}

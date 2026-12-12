@@ -38,6 +38,9 @@ namespace AppForSEII.API.DTOs.EncargoImpresionDTOs
         // Paso 3: precio de una unidad con el material por defecto (peso x precio por gramo); 0 si no hay material.
         public decimal PrecioUnidad { get; set; }
 
+        // Paso 2: cantidad de unidades que se pueden imprimir con el stock del material por defecto; 0 si no hay material.
+        public int CantidadDisponible { get; set; }
+
         // Constructor parametrizado obligatorio según la rúbrica para proyectar (con .Select) 
         // cada entidad Pieza3D directamente a un PiezaParaEncargarDTO sin usar llaves { }.
         public PiezaParaEncargarDTO(int id, string nombre, string categoria, decimal peso)
@@ -66,4 +69,4 @@ namespace AppForSEII.API.DTOs.EncargoImpresionDTOs
             return HashCode.Combine(Id, Nombre, Categoria, Peso);
         }
     }
-}
+}
