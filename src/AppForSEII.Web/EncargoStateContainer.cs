@@ -11,8 +11,11 @@ namespace AppForSEII.Web
             LineasEncargo = new List<LineaEncargoParaCrearDTO>()
         };
 
-        // Piezas elegidas, para mostrar su nombre en el carrito
+        // Piezas elegidas, para mostrar su nombre, peso y material en el carrito
         public List<PiezaParaEncargarDTO> Piezas { get; private set; } = new List<PiezaParaEncargarDTO>();
+
+        // FA 7.4: mensaje de falta de material que se muestra al volver a la vista de selección de piezas
+        public string? MensajeStock { get; set; }
 
         // Añade la pieza sin duplicados
         public void AddPiezaToEncargo(PiezaParaEncargarDTO pieza)
@@ -22,8 +25,10 @@ namespace AppForSEII.Web
                 Encargo.LineasEncargo.Add(new LineaEncargoParaCrearDTO()
                 {
                     PiezaId = pieza.Id,
+                    // FA 2.1: se preselecciona el material por defecto (o el alternativo más económico).
+                    // FA 2.2: si la pieza no tiene material disponible queda a 0 y el cliente deberá elegir otro.
+                    MaterialId = pieza.MaterialPorDefectoId,
                     Cantidad = 1
-                    // MaterialId se elegirá en la página de crear el encargo
                 });
                 Piezas.Add(pieza);
             }
@@ -43,6 +48,7 @@ namespace AppForSEII.Web
         {
             Encargo.LineasEncargo.Clear();
             Piezas.Clear();
+            MensajeStock = null;
         }
     }
 }

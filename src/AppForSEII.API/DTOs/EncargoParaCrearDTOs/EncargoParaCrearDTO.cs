@@ -26,7 +26,7 @@ namespace AppForSEII.API.DTOs.EncargoParaCrearDTOs
         // Constructor parametrizado obligatorio según la rúbrica de la asignatura (evita penalización de -1 punto).
         // Se utiliza en las pruebas unitarias y en el controlador para instanciar el DTO de forma directa
         // sin recurrir a inicializadores de llaves { }.
-        public EncargoParaCrearDTO(string nombreCliente, string apellidosCliente, string direccionEnvio, string numeroTelefono, string descripcion, MetodoPago metodoPago, IList<LineaEncargoParaCrearDTO> lineasEncargo)
+        public EncargoParaCrearDTO(string nombreCliente, string apellidosCliente, string direccionEnvio, string numeroTelefono, string? descripcion, MetodoPago metodoPago, IList<LineaEncargoParaCrearDTO> lineasEncargo)
         {
             NombreCliente = nombreCliente;
             ApellidosCliente = apellidosCliente;
@@ -36,6 +36,10 @@ namespace AppForSEII.API.DTOs.EncargoParaCrearDTOs
             MetodoPago = metodoPago;
             LineasEncargo = lineasEncargo;
         }
+
+        // Id del encargo creado: lo rellena la API después de guardarlo (POST) para que la Web pueda
+        // mostrar la vista del encargo realizado (paso 7). No se compara en Equals.
+        public int Id { get; set; }
 
         // Data Annotation [Required]: obliga a que el campo viaje en el JSON.
         // AllowEmptyStrings = false impide que se envíe una cadena en blanco ("").
@@ -48,10 +52,12 @@ namespace AppForSEII.API.DTOs.EncargoParaCrearDTOs
         [Required(AllowEmptyStrings = false, ErrorMessage = "La dirección de envío es obligatoria")]
         public string DireccionEnvio { get; set; }
 
-        // Propiedades opcionales de contacto e instrucciones adicionales del encargo.
+        // El número de teléfono es un dato obligatorio del cliente (paso 5 y FA 7.1).
+        [Required(AllowEmptyStrings = false, ErrorMessage = "El número de teléfono es obligatorio")]
         public string NumeroTelefono { get; set; }
 
-        public string Descripcion { get; set; }
+        // La descripción del encargo es opcional (paso 5): puede llegar vacía o nula.
+        public string? Descripcion { get; set; }
 
         // Tipo enumerado (Enum) que indica la forma de pago elegida por el cliente.
         [Required]
@@ -85,4 +91,4 @@ namespace AppForSEII.API.DTOs.EncargoParaCrearDTOs
             return HashCode.Combine(NombreCliente, ApellidosCliente, DireccionEnvio, NumeroTelefono, Descripcion, MetodoPago, LineasEncargo);
         }
     }
-}
+}

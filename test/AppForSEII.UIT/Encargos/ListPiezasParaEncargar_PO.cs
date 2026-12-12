@@ -12,6 +12,7 @@ namespace AppForSEII.UIT.Encargos
         private By tableOfPiezas = By.Id("TableOfPiezas");
         private By noPiezas = By.Id("NoPiezas");
         private By buttonFinalizarEncargo = By.Id("finalizarEncargoButton");
+        private By errorStock = By.Id("ErrorStock");
 
         public ListPiezasParaEncargar_PO(IWebDriver driver, ITestOutputHelper output) : base(driver, output)
         {
@@ -103,6 +104,37 @@ namespace AppForSEII.UIT.Encargos
             return _driver.FindElement(buttonFinalizarEncargo).Displayed;
         }
 
+        // FA 2.1 / FA 2.2: comprueba el texto de la columna Material de una pieza (id dinámico material_Nombre)
+        public bool CheckMaterialPieza(string nombrePieza, string expectedTexto)
+        {
+            By celdaMaterial = By.Id($"material_{nombrePieza}");
+            var wait = new WebDriverWait(_driver, TimeSpan.FromSeconds(10));
+            wait.IgnoreExceptionTypes(typeof(NoSuchElementException), typeof(StaleElementReferenceException));
+            try
+            {
+                return wait.Until(d => d.FindElement(celdaMaterial).Text.Contains(expectedTexto));
+            }
+            catch (WebDriverTimeoutException)
+            {
+                return false;
+            }
+        }
+
+        // Abre la vista de detalle de una pieza desde su enlace (id dinámico detallePieza_Nombre)
+        public void VerDetallePieza(string nombre)
+        {
+            By enlaceDetalle = By.Id($"detallePieza_{nombre}");
+            WaitForBeingClickable(enlaceDetalle);
+            _driver.FindElement(enlaceDetalle).Click();
+        }
+
+        // FA 7.4: mensaje de falta de material al volver a la vista de selección
+        public bool CheckErrorStock(string expectedError)
+        {
+            WaitForBeingVisible(errorStock);
+            return _driver.FindElement(errorStock).Text.Contains(expectedError);
+        }
+
         // Pasar a la vista de crear el encargo
         public void FinalizarEncargo()
         {
@@ -110,4 +142,4 @@ namespace AppForSEII.UIT.Encargos
             _driver.FindElement(buttonFinalizarEncargo).Click();
         }
     }
-}
+}

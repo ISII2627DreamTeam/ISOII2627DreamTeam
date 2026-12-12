@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Net;
 using AppForSEII.API.DTOs.EncargoParaCrearDTOs;
 using AppForSEII.API.DTOs.PiezaDetalleDTOs;
+using AppForSEII.API.DTOs.EncargoDetalleDTOs;
 
 namespace AppForSEII.API.Controllers
 {
@@ -35,20 +36,54 @@ namespace AppForSEII.API.Controllers
             // Consulta asíncrona a la tabla Piezas3D:
             // 1. .Where(): Filtra por 'nombre' si no es nulo ni vacío, y por 'categoria' (convertida a string) si no es nula ni vacía.
             //    Si ambos parámetros llegan como null, devuelve todas las piezas de la tabla.
-            // 2. .Select(): Proyecta cada entidad Pieza3D hacia el DTO PiezaParaEncargarDTO usando su constructor.
+            // 2. .Include(): Carga también los materiales válidos de cada pieza, necesarios para elegir su material por defecto.
             // 3. .ToListAsync(): Ejecuta la consulta en la base de datos y devuelve la lista resultante.
             var piezas = await _context.Piezas3D
+                .Include(p => p.MaterialesValidos)
                 .Where(p => (string.IsNullOrEmpty(nombre) || p.Nombre.Contains(nombre)) &&
                             (string.IsNullOrEmpty(categoria) || p.Categoria.ToString().Contains(categoria)))
-                .Select(p => new PiezaParaEncargarDTO(
-                    p.Id,
-                    p.Nombre,
-                    p.Categoria.ToString(),
-                    p.Peso))
                 .ToListAsync();
 
+            // Se proyecta cada pieza a su DTO y se le asigna el material por defecto (FA 2.1 y FA 2.2).
+            var piezasDTO = new List<PiezaParaEncargarDTO>();
+            foreach (var pieza in piezas)
+            {
+                var piezaDTO = new PiezaParaEncargarDTO(
+                    pieza.Id,
+                    pieza.Nombre,
+                    pieza.Categoria.ToString(),
+                    pieza.Peso);
+
+                // Material por defecto: el primer material válido de la pieza
+                var materialPorDefecto = pieza.MaterialesValidos.OrderBy(m => m.Id).FirstOrDefault();
+                var materialElegido = materialPorDefecto;
+
+                // FA 2.1: si el material por defecto no tiene stock para imprimir una unidad,
+                // se elige el material válido más económico que sí tenga stock suficiente.
+                if (materialPorDefecto == null || materialPorDefecto.StockGramos < pieza.Peso)
+                {
+                    materialElegido = pieza.MaterialesValidos
+                        .Where(m => m.StockGramos >= pieza.Peso)
+                        .OrderBy(m => m.PrecioPorGramo)
+                        .FirstOrDefault();
+                    piezaDTO.EsMaterialAlternativo = materialElegido != null;
+                }
+
+                // FA 2.2: si materialElegido es null, la pieza no tiene ningún material disponible:
+                // el Id del material queda a 0 y el nombre a null para que la vista lo notifique al usuario.
+                if (materialElegido != null)
+                {
+                    piezaDTO.MaterialPorDefectoId = materialElegido.Id;
+                    piezaDTO.MaterialPorDefecto = materialElegido.Nombre;
+                    piezaDTO.PrecioUnidad = pieza.Peso * materialElegido.PrecioPorGramo;
+                    piezaDTO.CantidadDisponible = (int)Math.Floor(materialElegido.StockGramos / pieza.Peso);
+                }
+
+                piezasDTO.Add(piezaDTO);
+            }
+
             // Devuelve el código de estado HTTP 200 (OK) con la lista de piezas encontradas.
-            return Ok(piezas);
+            return Ok(piezasDTO);
         }
 
 // POST: api/Encargos
@@ -77,7 +112,8 @@ namespace AppForSEII.API.Controllers
             ApellidosCliente = encargoDTO.ApellidosCliente,
             DireccionEnvio = encargoDTO.DireccionEnvio,
             NumeroTelefono = encargoDTO.NumeroTelefono,
-            Descripcion = encargoDTO.Descripcion,
+            // La descripción es opcional: si llega vacía se guarda una cadena vacía
+            Descripcion = encargoDTO.Descripcion ?? string.Empty,
             MetodoPago = encargoDTO.MetodoPago,
             FechaEncargo = DateTime.Now,
             LineasEncargo = new List<LineaEncargo>()
@@ -155,9 +191,58 @@ namespace AppForSEII.API.Controllers
         _context.EncargosImpresion.Add(encargo);
         await _context.SaveChangesAsync();
 
-        // 5. Devolver código HTTP 201 Created junto con el ID del encargo creado y el DTO
-        return CreatedAtAction(nameof(PostEncargoImpresion), new { id = encargo.Id }, encargoDTO);
+        // 5. Devolver código HTTP 201 Created junto con el ID del encargo creado y el DTO.
+        // El Id se copia en el DTO para que la Web pueda abrir la vista del encargo realizado (paso 7).
+        encargoDTO.Id = encargo.Id;
+        return CreatedAtAction(nameof(GetEncargo), new { id = encargo.Id }, encargoDTO);
     }
+
+        // PASO 7: Método GET para consultar un encargo realizado con sus piezas, materiales y precios.
+        // Ruta: GET api/Encargos/GetEncargo?id=...
+        [HttpGet]
+        [Route("[action]")]
+        [ProducesResponseType(typeof(EncargoDetalleDTO), (int)HttpStatusCode.OK)]
+        [ProducesResponseType((int)HttpStatusCode.NotFound)]
+        public async Task<IActionResult> GetEncargo(int id)
+        {
+            // Busca el encargo por su Id con sus líneas, la pieza y el material de cada línea,
+            // y lo proyecta a EncargoDetalleDTO usando los constructores parametrizados.
+            var encargoDTO = await _context.EncargosImpresion
+                .Include(e => e.LineasEncargo).ThenInclude(l => l.Pieza)
+                .Include(e => e.LineasEncargo).ThenInclude(l => l.MaterialSeleccionado)
+                .Where(e => e.Id == id)
+                .Select(e => new EncargoDetalleDTO(
+                    e.Id,
+                    e.NombreCliente,
+                    e.ApellidosCliente,
+                    e.DireccionEnvio,
+                    e.NumeroTelefono,
+                    e.Descripcion,
+                    e.MetodoPago,
+                    e.FechaEncargo,
+                    e.PrecioTotal,
+                    e.LineasEncargo.Select(l => new LineaEncargoDetalleDTO(
+                        l.Pieza.Nombre,
+                        l.Pieza.Categoria,
+                        l.Pieza.Peso,
+                        l.MaterialSeleccionado.Nombre,
+                        l.Cantidad,
+                        l.PrecioUnidad,
+                        l.Subtotal
+                    )).ToList()
+                ))
+                .FirstOrDefaultAsync();
+
+            // Si no existe ningún encargo con ese Id, se registra el error y se devuelve HTTP 404 NotFound.
+            if (encargoDTO == null)
+            {
+                _logger.LogError($"Error: EncargoImpresion with id {id} does not exist");
+                return NotFound();
+            }
+
+            // Si existe, devuelve HTTP 200 OK con los datos del encargo.
+            return Ok(encargoDTO);
+        }
     // GET: api/Encargos/GetPiezaDetalle
         // Método GET para obtener todos los detalles de una pieza concreta y sus materiales compatibles a partir de su ID.
         [HttpGet]
@@ -196,4 +281,4 @@ namespace AppForSEII.API.Controllers
             return Ok(piezaDetalleDTO);
         }
     }
-}
+}

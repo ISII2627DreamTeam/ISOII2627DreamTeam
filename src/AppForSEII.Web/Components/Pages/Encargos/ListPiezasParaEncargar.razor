@@ -9,6 +9,12 @@
 <PageTitle>Encargar piezas</PageTitle>
 <h3>Piezas para encargar</h3>
 
+@* FA 7.4: al confirmar faltaba material; se vuelve aquí (paso 4) sin perder el carrito y se avisa al cliente *@
+@if (!string.IsNullOrEmpty(encargoState.MensajeStock))
+{
+    <div class="alert alert-warning" role="alert" id="ErrorStock">@encargoState.MensajeStock</div>
+}
+
 <div class="container">
     <div class="row">
         <div class="col-md-8">
@@ -34,12 +40,22 @@
             }
             else
             {
+                @* FA 2.2: se avisa si hay piezas sin ningún material disponible para imprimirlas *@
+                if (piezas.Any(pieza => pieza.MaterialPorDefectoId == 0))
+                {
+                    <div class="alert alert-warning" role="alert" id="AvisoSinMaterial">
+                        Algunas piezas no tienen material disponible para imprimirse en este momento.
+                    </div>
+                }
                 <table class="table" id="TableOfPiezas">
                     <thead>
                         <tr>
                             <th>Nombre</th>
                             <th>Categoría</th>
                             <th>Peso</th>
+                            <th>Material</th>
+                            <th>Cantidad disponible</th>
+                            <th>Detalle</th>
                             <th>Añadir</th>
                         </tr>
                     </thead>
@@ -50,6 +66,27 @@
                                 <td>@p.Nombre</td>
                                 <td>@p.Categoria</td>
                                 <td>@p.Peso</td>
+                                <td id="@($"material_{p.Nombre}")">
+                                    @if (p.MaterialPorDefectoId == 0)
+                                    {
+                                        @* FA 2.2: ningún material válido tiene stock *@
+                                        <span class="text-danger">Sin material disponible</span>
+                                    }
+                                    else if (p.EsMaterialAlternativo)
+                                    {
+                                        @* FA 2.1: el material por defecto no tiene stock y se muestra el más económico disponible *@
+                                        <span>@p.MaterialPorDefecto</span>
+                                        <small class="text-muted">(material por defecto sin stock)</small>
+                                    }
+                                    else
+                                    {
+                                        <span>@p.MaterialPorDefecto</span>
+                                    }
+                                </td>
+                                @* Paso 2: unidades que se pueden imprimir con el stock del material por defecto *@
+                                <td>@p.CantidadDisponible</td>
+                                @* Enlace a la vista de detalle de la pieza (materiales válidos) *@
+                                <td><a href="@($"/encargos/detailpiezaparaencargar?PiezaID={p.Id}")" id="@($"detallePieza_{p.Nombre}")">Ver detalle</a></td>
                                 <td><button class="btn btn-outline-secondary" id="@($"addPieza_{p.Nombre}")" @onclick="() => AddPieza(p)">Añadir</button></td>
                             </tr>
                         }
@@ -64,6 +101,8 @@
             {
                 <button class="btn btn-light" id="@($"removePieza_{pieza.Nombre}")" @onclick="() => RemovePieza(pieza)">x @pieza.Nombre</button>
             }
+            @* Paso 3: precio total del carrito con el material por defecto de cada pieza (1 unidad) *@
+            <p id="PrecioTotalCarrito">Precio total: @PrecioTotalCarrito</p>
             <button class="btn btn-primary" @onclick="FinalizarEncargo" id="finalizarEncargoButton">Finalizar encargo</button>
         </div>
     </div>
@@ -75,6 +114,10 @@
     private string categoriaSeleccionada = "Todas";
 
     private bool hideCarrito => encargoState.Piezas.Count == 0;
+
+    // Paso 3: suma de los precios por unidad con el material por defecto, en formato español (por ejemplo "4,00 €")
+    private string PrecioTotalCarrito =>
+        encargoState.Piezas.Sum(p => p.PrecioUnidad).ToString("0.00", new System.Globalization.CultureInfo("es-ES")) + " €";
 
     protected override async Task OnInitializedAsync()
     {
@@ -99,5 +142,10 @@
 
     private void RemovePieza(PiezaParaEncargarDTO pieza) => encargoState.RemovePieza(pieza);
 
-    private void FinalizarEncargo() => navigation.NavigateTo("/encargos/crearencargo");
-}
+    private void FinalizarEncargo()
+    {
+        // El aviso de falta de material (FA 7.4) ya se ha mostrado: se borra antes de volver al paso 5
+        encargoState.MensajeStock = null;
+        navigation.NavigateTo("/encargos/crearencargo");
+    }
+}
