@@ -50,7 +50,7 @@
                                 <td>@p.Nombre</td>
                                 <td>@p.Categoria</td>
                                 <td>@p.Peso</td>
-                                <td><button class="btn btn-outline-secondary" @onclick="() => AddPieza(p)">Añadir</button></td>
+                                <td><button class="btn btn-outline-secondary" id="@($"addPieza_{p.Nombre}")" @onclick="() => AddPieza(p)">Añadir</button></td>
                             </tr>
                         }
                     </tbody>
@@ -62,7 +62,7 @@
             <h4>Carrito</h4>
             @foreach (var pieza in encargoState.Piezas.ToList())
             {
-                <button class="btn btn-light" @onclick="() => RemovePieza(pieza)">x @pieza.Nombre</button>
+                <button class="btn btn-light" id="@($"removePieza_{pieza.Nombre}")" @onclick="() => RemovePieza(pieza)">x @pieza.Nombre</button>
             }
             <button class="btn btn-primary" @onclick="FinalizarEncargo" id="finalizarEncargoButton">Finalizar encargo</button>
         </div>

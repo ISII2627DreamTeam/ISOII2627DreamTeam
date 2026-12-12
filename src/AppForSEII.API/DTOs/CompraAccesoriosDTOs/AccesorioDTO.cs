@@ -14,6 +14,11 @@ namespace AppForSEII.API.DTOs.CompraAccesoriosDTOs
         
         public CategoriaAccesorio Categoria { get; set; }
 
+        // Datos que el CU pide mostrar en la lista (paso 2)
+        public string Compatibilidad { get; set; }
+        public int CantidadDisponible { get; set; }
+        public decimal Precio { get; set; }
+
         // =========================================================================
         // 1. CONSTRUCTOR DE MAPEO (Proyección)
         // =========================================================================
@@ -26,6 +31,9 @@ namespace AppForSEII.API.DTOs.CompraAccesoriosDTOs
             Id = accesorio.Id;
             Nombre = accesorio.Nombre;
             Categoria = accesorio.Categoria;
+            Compatibilidad = accesorio.Compatibilidad;
+            CantidadDisponible = accesorio.CantidadDisponible;
+            Precio = accesorio.Precio;
         }
 
         // =========================================================================

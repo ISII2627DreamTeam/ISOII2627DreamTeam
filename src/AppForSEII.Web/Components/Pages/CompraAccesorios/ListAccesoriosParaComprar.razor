@@ -52,6 +52,9 @@
                         <tr>
                             <th>Nombre</th>
                             <th>Categoría</th>
+                            <th>Compatibilidad</th>
+                            <th>Cantidad disponible</th>
+                            <th>Precio</th>
                             <th>Añadir</th>
                         </tr>
                     </thead>
@@ -61,6 +64,9 @@
                             <tr>
                                 <td>@a.Nombre</td>
                                 <td>@a.Categoria</td>
+                                <td>@a.Compatibilidad</td>
+                                <td>@a.CantidadDisponible</td>
+                                <td>@a.Precio €</td>
                                 @* La lambda envía al método el accesorio de la fila pulsada *@
                                 <td><button class="btn btn-outline-secondary" id="addAccesorio_@a.Nombre" @onclick="() => AddAccesorio(a)">Añadir</button></td>
                             </tr>
@@ -78,6 +84,9 @@
                 @* Al pulsar el botón se elimina el accesorio del carrito *@
                 <button class="btn btn-light" id="removeAccesorio_@linea.NombreAccesorio" @onclick="() => RemoveLinea(linea)">x @linea.NombreAccesorio</button>
             }
+
+            @* Paso 3: precio total del carrito (precio x unidades de cada accesorio) *@
+            <p id="PrecioTotalCarrito">Precio total: @compra.Lineas.Sum(l => l.PrecioUnidad * l.Cantidad) €</p>
 
             @* Acción: pasar a la página de crear la compra *@
             <button class="btn btn-primary" @onclick="FinalizarCompra" id="finalizarCompraButton">Finalizar compra</button>

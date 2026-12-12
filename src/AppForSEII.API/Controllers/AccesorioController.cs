@@ -31,7 +31,8 @@ namespace AppForSEII.API.Controllers
             return Ok(await _context.Accesorios
                 // Parte A (Nombre): Si la variable 'nombre' viene vacía, esta primera mitad da TRUE y deja pasar todos los registros.
                 // Si trae texto, ejecuta la segunda mitad y comprueba si el nombre del accesorio en la BD contiene (.Contains) ese texto.
-                .Where(a => (string.IsNullOrEmpty(nombre) || a.Nombre.Contains(nombre)) &&
+                .Where(a => a.CantidadDisponible > 0 &&
+                            (string.IsNullOrEmpty(nombre) || a.Nombre.Contains(nombre)) &&
                             //Parte B (Categoría): Si la variable 'categoria' viene vacía, esta primera mitad da TRUE y deja pasar todos los registros.
                             // Si trae texto, ejecuta la segunda mitad y comprueba si la categoría del accesorio en la BD es igual a la categoría enviada por el cliente.
                             (string.IsNullOrEmpty(categoria) || a.Categoria.ToString() == categoria)) 

@@ -1,0 +1,96 @@
+@* ===== 1. Directivas ===== *@
+@page "/compramodelos3d/detailmodelo3d"
+@using AppForSEII.Web.API
+@* Cliente de la API para obtener el modelo 3D *@
+@inject AppForSEIIAPIClient API
+@* Obliga a iniciar sesión (precondición del caso de uso) *@
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+
+@* ===== 2. HTML ===== *@
+<PageTitle>Detalle del modelo 3D</PageTitle>
+<h3>Detalle del modelo 3D</h3>
+
+@* Si no hay modelo se muestra el error; si lo hay, sus datos *@
+@if (modelo == null)
+{
+    <p id="ErrorModelo3D">@error</p>
+}
+else
+{
+    @* Datos principales del modelo 3D *@
+    <table class="table table-borderless table-sm">
+        <tr>
+            <th>Nombre</th>
+            <td id="NombreModelo">@modelo.Nombre</td>
+        </tr>
+        <tr>
+            <th>Categoría</th>
+            <td id="CategoriaModelo">@modelo.Categoria</td>
+        </tr>
+        <tr>
+            <th>Formato</th>
+            <td id="FormatoModelo">@modelo.Formato</td>
+        </tr>
+        <tr>
+            <th>Precio</th>
+            <td id="PrecioModelo">@modelo.Precio €</td>
+        </tr>
+    </table>
+
+    @* Licencias asociadas al modelo 3D *@
+    <h4>Licencias asociadas</h4>
+    @if (modelo.Licencias == null || !modelo.Licencias.Any())
+    {
+        <p id="SinLicencias">Este modelo 3D no tiene licencias asociadas.</p>
+    }
+    else
+    {
+        <table class="table" id="LicenciasModelo">
+            <thead>
+                <tr>
+                    <th>Nombre</th>
+                    <th>Fecha de expiración</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var licencia in modelo.Licencias)
+                {
+                    <tr id="Licencia_@licencia.Nombre">
+                        <td>@licencia.Nombre</td>
+                        <td>@licencia.FechaExpiracion.ToString("dd/MM/yyyy")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+
+@* ===== 3. Lógica C# ===== *@
+@code {
+    // Id del modelo 3D que llega en la URL: ...detailmodelo3d?Modelo3DID=1
+    [Parameter]
+    [SupplyParameterFromQuery]
+    public int Modelo3DID { get; set; }
+
+    // Modelo 3D que se muestra en la página
+    private Modelo3DDetailDTO? modelo;
+
+    // Mensaje si no se encuentra el modelo 3D
+    private string error = "";
+
+    // Al abrir la página se pide el modelo 3D a la API
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            modelo = await API.GetModelo3DAsync(Modelo3DID);
+        }
+        catch (ApiException)
+        {
+            // La API devuelve 404 si no existe un modelo 3D con ese Id
+            modelo = null;
+            error = $"No existe ningún modelo 3D con id = {Modelo3DID}";
+        }
+    }
+}
