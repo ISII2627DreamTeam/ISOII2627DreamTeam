@@ -1761,7 +1761,8 @@ namespace AppForSEII.Web.API
         [System.ComponentModel.DataAnnotations.Required]
         public string DireccionEnvio { get; set; }
 
-        [Newtonsoft.Json.JsonProperty("numeroTelefono", Required = Newtonsoft.Json.Required.Default, NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        [Newtonsoft.Json.JsonProperty("numeroTelefono", Required = Newtonsoft.Json.Required.Always)]
+        [System.ComponentModel.DataAnnotations.Required]
         public string NumeroTelefono { get; set; }
 
         [Newtonsoft.Json.JsonProperty("descripcion", Required = Newtonsoft.Json.Required.Default, NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
@@ -2052,6 +2053,18 @@ namespace AppForSEII.Web.API
 
         [Newtonsoft.Json.JsonProperty("peso", Required = Newtonsoft.Json.Required.Always)]
         public double Peso { get; set; }
+
+        [Newtonsoft.Json.JsonProperty("materialPorDefectoId", Required = Newtonsoft.Json.Required.DisallowNull, NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public int MaterialPorDefectoId { get; set; }
+
+        [Newtonsoft.Json.JsonProperty("materialPorDefecto", Required = Newtonsoft.Json.Required.Default, NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public string MaterialPorDefecto { get; set; }
+
+        [Newtonsoft.Json.JsonProperty("esMaterialAlternativo", Required = Newtonsoft.Json.Required.DisallowNull, NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public bool EsMaterialAlternativo { get; set; }
+
+        [Newtonsoft.Json.JsonProperty("precioUnidad", Required = Newtonsoft.Json.Required.DisallowNull, NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public double PrecioUnidad { get; set; }
 
     }
 
