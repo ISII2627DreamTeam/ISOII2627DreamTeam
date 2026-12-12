@@ -1,20 +1,20 @@
 using AppForSEII.UIT.Shared;
-using System.Diagnostics;
 
 namespace AppForSEII.UIT.ReservaImpresora
 {
-    public class UCReservaImpresora_UIT : UC_UIT
+    public class UCReservaImpresora_UIT : UC_UIT, IAsyncLifetime
     {
         private readonly ListImpresorasParaReservar_PO listPO;
         private readonly CreateReserva_PO createPO;
         private readonly DetailReserva_PO detailPO;
+        private readonly LimpiezaReservas limpieza = new();
 
         // Datos del SeedData
         private const string impresoraA = "Impresora 3D A";
         private const string impresoraB = "Impresora 3D B";
         private const string impresoraC = "Impresora 3D C";
 
-        // Datos del cliente de prueba
+        // Datos del cliente
         private const string nombre = "Pedro";
         private const string apellidos = "García López";
         private const string direccion = "Calle Mayor 25, Albacete";
@@ -36,6 +36,11 @@ namespace AppForSEII.UIT.ReservaImpresora
             detailPO = new DetailReserva_PO(_driver, _output);
         }
 
+        // Preparación y limpieza automática de las pruebas
+        public Task InitializeAsync() => limpieza.IniciarAsync();
+
+        public Task DisposeAsync() => limpieza.FinalizarAsync();
+
         private static string Precio(decimal importe) => importe.ToString("N2") + " €";
 
         private void Precondition_perform_login()
@@ -46,40 +51,75 @@ namespace AppForSEII.UIT.ReservaImpresora
         private void InitialStepsForReservaImpresora()
         {
             Precondition_perform_login();
+            AbrirCatalogo();
+        }
+
+        private void AbrirCatalogo()
+        {
             var wait = new WebDriverWait(_driver, TimeSpan.FromSeconds(30));
-            wait.IgnoreExceptionTypes(typeof(NoSuchElementException),
-                typeof(StaleElementReferenceException), typeof(UnknownErrorException));
+
+            wait.IgnoreExceptionTypes(
+                typeof(NoSuchElementException),
+                typeof(StaleElementReferenceException),
+                typeof(UnknownErrorException));
+
+            // Esperar a que el usuario haya iniciado sesión
+            wait.Until(d => d.FindElements(
+                By.CssSelector("form[action*='Account/Logout']")).Any());
+
+            // Acceder al catálogo de impresoras
             wait.Until(d =>
             {
-                d.FindElement(By.Id("ReservarImpresoras")).Click();
-                return d.Url.Contains("listimpresorasparareservar");
+                var enlace = d.FindElement(By.Id("ReservarImpresoras"));
+                return enlace.Displayed && enlace.Enabled;
             });
-            wait.Until(d => ((IJavaScriptExecutor)d).ExecuteScript(
-                "var b = document.getElementById('searchImpresoras');" +
-                "return b != null && Object.keys(b).some(k => k.startsWith('_blazorEvents_'));") is true);
+
+            _driver.FindElement(By.Id("ReservarImpresoras")).Click();
+
+            // Esperar a que se cargue la página
+            wait.Until(d => new Uri(d.Url).AbsolutePath.Contains(
+                "listimpresorasparareservar",
+                StringComparison.OrdinalIgnoreCase));
+
+            // Comprobar el resultado de la carga del catálogo
+            wait.Until(d =>
+                d.FindElements(By.Id("TableOfImpresoras")).Any(e => e.Displayed) ||
+                d.FindElements(By.Id("NoImpresoras")).Any(e => e.Displayed) ||
+                d.FindElements(By.Id("ErrorImpresoras")).Any(e => e.Displayed));
+
+            var error = _driver.FindElements(By.Id("ErrorImpresoras"))
+                .FirstOrDefault(e => e.Displayed);
+
+            Assert.True(error == null, error?.Text);
         }
 
         private void IniciarReserva(params int[] impresoras)
         {
             InitialStepsForReservaImpresora();
+
             foreach (int id in impresoras)
                 listPO.AnadirImpresora(id);
+
             listPO.ReservarImpresoras();
             Assert.True(createPO.ComprobarVista());
         }
 
+        // TC0: Acceso sin iniciar sesión
         [Fact]
         [Trait("LevelTesting", "Funcional Testing")]
         public void UC98_TC0_AccesoSinIniciarSesion()
         {
             // Act
-            _driver.Navigate().GoToUrl(_URI + "reservasimpresora/listimpresorasparareservar");
+            _driver.Navigate().GoToUrl(
+                _URI + "reservasimpresora/listimpresorasparareservar");
+
             // Assert
             var wait = new WebDriverWait(_driver, TimeSpan.FromSeconds(30));
             Assert.True(wait.Until(d => d.Url.Contains("Account/Login")));
             Assert.Empty(_driver.FindElements(By.Id("TableOfImpresoras")));
         }
 
+        // TC1, TC2 y TC3: Flujo básico
         [Theory]
         [InlineData("UC98_TC1", "Tarjeta de crédito", "TarjetaCredito", 25, new int[] { 1, 2 })]
         [InlineData("UC98_TC2", "PayPal", "PayPal", 10, new int[] { 1 })]
@@ -90,112 +130,98 @@ namespace AppForSEII.UIT.ReservaImpresora
         {
             // Arrange
             _output.WriteLine(caso);
-            // Act: SELECT y CREATE
+            string direccionPrueba = direccion + limpieza.Marca;
+
+            // Act: SELECT
             InitialStepsForReservaImpresora();
             Assert.True(listPO.ComprobarImpresoras(catalogo.ToList()));
+
             foreach (int id in impresoras)
             {
                 listPO.AnadirImpresora(id);
                 var d = catalogo[id - 1];
-                Assert.True(listPO.ComprobarImpresoraEnCarrito(id, d[0], "1 hora", d[5]));
+
+                Assert.True(listPO.ComprobarImpresoraEnCarrito(
+                    id, d[0], "1 hora", d[5]));
             }
+
             Assert.True(listPO.ComprobarNumeroImpresorasCarrito(impresoras.Length));
             Assert.True(listPO.ComprobarPrecioTotal(Precio(total)));
+
             listPO.ReservarImpresoras();
+
+            // CREATE
             Assert.True(createPO.ComprobarVista());
             Assert.True(createPO.ComprobarNumeroImpresoras(impresoras.Length));
+
             foreach (int id in impresoras)
-                Assert.True(createPO.ComprobarImpresora(id, catalogo[id - 1], "1 hora", catalogo[id - 1][5]));
+                Assert.True(createPO.ComprobarImpresora(
+                    id, catalogo[id - 1], "1 hora", catalogo[id - 1][5]));
+
             Assert.True(createPO.ComprobarPrecioTotal(Precio(total)));
-            createPO.IntroducirDatosCliente(nombre, apellidos, direccion, pago);
+
+            createPO.IntroducirDatosCliente(nombre, apellidos, direccionPrueba, pago);
             DateTime desde = DateTime.Now;
             createPO.ConfirmarReserva();
+
             // Assert: DETAILS
             Assert.True(detailPO.ComprobarVista());
-            Assert.True(detailPO.ComprobarDatosCliente(nombre, apellidos, direccion, pagoEsperado));
+            Assert.True(detailPO.ComprobarDatosCliente(
+                nombre, apellidos, direccionPrueba, pagoEsperado));
+
             Assert.True(detailPO.ComprobarFechaReserva(desde, DateTime.Now));
             Assert.True(detailPO.ComprobarNumeroImpresoras(impresoras.Length));
+
             foreach (int id in impresoras)
             {
                 var d = catalogo[id - 1];
-                Assert.True(detailPO.ComprobarImpresora(id, d[0], d[1], d[2], d[3], "1 hora", d[4], d[5], d[5]));
+
+                Assert.True(detailPO.ComprobarImpresora(id, d[0], d[1],
+                    d[2], d[3], "1 hora", d[4], d[5], d[5]));
             }
+
             Assert.True(detailPO.ComprobarPrecioTotal(Precio(total)));
         }
 
-        // TC4: FA 2.1. No hay impresoras disponibles
+        // TC4: FA 2.1. No hay impresoras con el nombre buscado
         [Fact]
         [Trait("LevelTesting", "Funcional Testing")]
-        public void UC98_TC4_FA2_1_CatalogoVacio()
+        public void UC98_TC4_FA2_1_NombreSinImpresorasDisponibles()
         {
             // Arrange
-            EjecutarSQL("""
-                BEGIN TRANSACTION;
-                IF OBJECT_ID('dbo.UC98_BackupImpresoras') IS NOT NULL
-                   OR OBJECT_ID('dbo.UC98_BackupLineas') IS NOT NULL
-                    THROW 50001, 'Existe una copia pendiente', 1;
-                IF (SELECT COUNT(*) FROM dbo.Impresora3Ds) <> 3
-                   OR (SELECT COUNT(*) FROM dbo.Impresora3Ds WHERE Id IN (1, 2, 3)) <> 3
-                    THROW 50005, 'El catalogo inicial no es el esperado', 1;
-                SELECT * INTO dbo.UC98_BackupImpresoras FROM dbo.Impresora3Ds;
-                SELECT * INTO dbo.UC98_BackupLineas FROM dbo.LineaReservas;
-                DELETE FROM dbo.LineaReservas;
-                DELETE FROM dbo.Impresora3Ds;
-                COMMIT TRANSACTION;
-                """);
-            try
-            {
-                // Act
-                InitialStepsForReservaImpresora();
-                // Assert
-                Assert.True(listPO.ComprobarNoHayImpresoras());
-                Assert.True(listPO.ComprobarBotonReservar(false));
-            }
-            finally
-            {
-                EjecutarSQL("""
-                    BEGIN TRANSACTION;
-                    IF OBJECT_ID('dbo.UC98_BackupImpresoras') IS NULL
-                       OR OBJECT_ID('dbo.UC98_BackupLineas') IS NULL
-                        THROW 50006, 'No se encuentran las copias', 1;
-                    IF EXISTS (SELECT 1 FROM dbo.Impresora3Ds)
-                       OR EXISTS (SELECT 1 FROM dbo.LineaReservas)
-                        THROW 50002, 'El catalogo ha cambiado', 1;
-                    SET IDENTITY_INSERT dbo.Impresora3Ds ON;
-                    INSERT INTO dbo.Impresora3Ds
-                        (Id, Nombre, Tipo, Modelo, Descripcion, PrecioKilovatioHora, PrecioReserva)
-                    SELECT Id, Nombre, Tipo, Modelo, Descripcion, PrecioKilovatioHora, PrecioReserva
-                    FROM dbo.UC98_BackupImpresoras;
-                    SET IDENTITY_INSERT dbo.Impresora3Ds OFF;
-                    INSERT INTO dbo.LineaReservas
-                        (Impresora3DId, ReservaImpresoraId, TiempoReserva, PrecioSubtotal)
-                    SELECT Impresora3DId, ReservaImpresoraId, TiempoReserva, PrecioSubtotal
-                    FROM dbo.UC98_BackupLineas;
-                    DROP TABLE dbo.UC98_BackupLineas;
-                    DROP TABLE dbo.UC98_BackupImpresoras;
-                    COMMIT TRANSACTION;
-                    """);
-            }
+            InitialStepsForReservaImpresora();
+            Assert.True(listPO.ComprobarImpresoras(catalogo.ToList()));
+
+            // Act
+            listPO.BuscarImpresoras("Prusa", "Todos");
+
+            // Assert
+            Assert.True(listPO.ComprobarNoHayImpresoras());
+            Assert.True(listPO.ComprobarBotonReservar(false));
         }
 
+        // TC5, TC6 y TC7: FA 2.2. Filtrar impresoras
         [Theory]
         [InlineData("UC98_TC5", impresoraA, "Todos", 1)]
         [InlineData("UC98_TC6", "", "Resina", 2)]
         [InlineData("UC98_TC7", impresoraC, "Filamento", 3)]
         [Trait("LevelTesting", "Funcional Testing")]
-        public void UC98_TC5_TC6_TC7_FA2_2_FiltrarImpresoras(string caso, string filtroNombre,
-            string filtroTipo, int id)
+        public void UC98_TC5_TC6_TC7_FA2_2_FiltrarImpresoras(string caso,
+            string filtroNombre, string filtroTipo, int id)
         {
             // Arrange
             _output.WriteLine(caso);
             var esperadas = new List<string[]> { catalogo[id - 1] };
+
             // Act
             InitialStepsForReservaImpresora();
             listPO.BuscarImpresoras(filtroNombre, filtroTipo);
+
             // Assert
             Assert.True(listPO.ComprobarImpresoras(esperadas));
         }
 
+        // TC8: FA 2.2. Filtro sin resultados
         [Fact]
         [Trait("LevelTesting", "Funcional Testing")]
         public void UC98_TC8_FA2_2_FiltroSinResultados()
@@ -203,10 +229,12 @@ namespace AppForSEII.UIT.ReservaImpresora
             // Act
             InitialStepsForReservaImpresora();
             listPO.BuscarImpresoras(impresoraA, "Resina");
+
             // Assert
             Assert.True(listPO.ComprobarNoHayImpresoras());
         }
 
+        // TC9: FA 5. Carrito vacío
         [Fact]
         [Trait("LevelTesting", "Funcional Testing")]
         public void UC98_TC9_FA5_CarritoVacio()
@@ -215,6 +243,7 @@ namespace AppForSEII.UIT.ReservaImpresora
             InitialStepsForReservaImpresora();
             listPO.AnadirImpresora(1);
             listPO.EliminarImpresora(1);
+
             // Assert
             Assert.True(listPO.ComprobarCarritoVacio());
             Assert.True(listPO.ComprobarNumeroImpresorasCarrito(0));
@@ -222,21 +251,24 @@ namespace AppForSEII.UIT.ReservaImpresora
             Assert.True(listPO.ComprobarBotonReservar(false));
         }
 
+        // TC11, TC12 y TC13: FA 7.1. Datos obligatorios
         [Theory]
         [InlineData("UC98_TC11", "", apellidos, direccion, "Nombre")]
         [InlineData("UC98_TC12", nombre, "", direccion, "Apellidos")]
         [InlineData("UC98_TC13", nombre, apellidos, "", "Dirección de facturación")]
         [Trait("LevelTesting", "Funcional Testing")]
-        public void UC98_TC11_TC13_FA7_1_DatosObligatorios(string caso, string n,
-            string a, string d, string campo)
+        public void UC98_TC11_TC13_FA7_1_DatosObligatorios(string caso,
+            string n, string a, string d, string campo)
         {
             // Arrange
             _output.WriteLine(caso);
             string error = "Debe completar los campos obligatorios: " + campo;
+
             // Act
             IniciarReserva(1);
             createPO.IntroducirDatosCliente(n, a, d, "PayPal");
             createPO.ConfirmarReserva();
+
             // Assert
             Assert.True(createPO.ComprobarMensajeError(error));
             Assert.True(createPO.ComprobarVista());
@@ -246,6 +278,7 @@ namespace AppForSEII.UIT.ReservaImpresora
             Assert.True(createPO.ComprobarPrecioTotal(Precio(10)));
         }
 
+        // TC14: FA 7.2. Modificar impresoras
         [Fact]
         [Trait("LevelTesting", "Funcional Testing")]
         public void UC98_TC14_FA7_2_ModificarImpresoras()
@@ -254,12 +287,18 @@ namespace AppForSEII.UIT.ReservaImpresora
             IniciarReserva(1, 2);
             createPO.IntroducirDatosCliente(nombre, apellidos, direccion, "PayPal");
             createPO.CambiarTiempoReserva(1, "2 horas");
+
             Assert.True(createPO.ComprobarPrecioTotal(Precio(35)));
+
             createPO.ModificarImpresoras();
-            Assert.True(listPO.ComprobarImpresoraEnCarrito(1, impresoraA, "2 horas", Precio(20)));
+
+            Assert.True(listPO.ComprobarImpresoraEnCarrito(
+                1, impresoraA, "2 horas", Precio(20)));
+
             listPO.EliminarImpresora(2);
             listPO.AnadirImpresora(3);
             listPO.ReservarImpresoras();
+
             // Assert
             Assert.True(createPO.ComprobarVista());
             Assert.True(createPO.ComprobarDatosCliente(nombre, apellidos, direccion, "PayPal"));
@@ -269,28 +308,44 @@ namespace AppForSEII.UIT.ReservaImpresora
             Assert.True(createPO.ComprobarPrecioTotal(Precio(25)));
         }
 
-        [Fact]
+        // TC15 a TC21: FA 7.3. Modificar tiempo de reserva
+        [Theory]
+        [InlineData("UC98_TC15", "1 hora", 10, 25)]
+        [InlineData("UC98_TC16", "2 horas", 20, 35)]
+        [InlineData("UC98_TC17", "3 horas", 30, 45)]
+        [InlineData("UC98_TC18", "4 horas", 40, 55)]
+        [InlineData("UC98_TC19", "5 horas", 50, 65)]
+        [InlineData("UC98_TC20", "1 día", 240, 255)]
+        [InlineData("UC98_TC21", "2 días", 480, 495)]
         [Trait("LevelTesting", "Funcional Testing")]
-        public void UC98_TC15_FA7_3_ModificarTiempoReserva()
+        public void UC98_TC15_TC21_FA7_3_ModificarTiempoReserva(
+            string caso, string tiempo, int subtotal, int total)
         {
-            // Arrange: duraciones permitidas y precios esperados
-            var tiempos = new[] { ("2 horas", 20, 35), ("1 hora", 10, 25),
-                ("3 horas", 30, 45), ("4 horas", 40, 55), ("5 horas", 50, 65),
-                ("1 día", 240, 255), ("2 días", 480, 495) };
-            // Act
+            // Arrange
+            _output.WriteLine(caso);
             IniciarReserva(1, 2);
+
             Assert.True(createPO.ComprobarTiempoReserva(1, "1 hora"));
+            Assert.True(createPO.ComprobarTiempoReserva(2, "1 hora"));
             Assert.True(createPO.ComprobarPrecioTotal(Precio(25)));
-            foreach (var (tiempo, subtotal, total) in tiempos)
+
+            // Para volver a 1 hora, primero cambiamos la duración inicial
+            if (tiempo == "1 hora")
             {
-                createPO.CambiarTiempoReserva(1, tiempo);
-                // Assert
-                Assert.True(createPO.ComprobarTiempoReserva(1, tiempo));
-                Assert.True(createPO.ComprobarSubtotal(1, Precio(subtotal)));
-                Assert.True(createPO.ComprobarTiempoReserva(2, "1 hora"));
-                Assert.True(createPO.ComprobarSubtotal(2, Precio(15)));
-                Assert.True(createPO.ComprobarPrecioTotal(Precio(total)));
+                createPO.CambiarTiempoReserva(1, "2 horas");
+                Assert.True(createPO.ComprobarTiempoReserva(1, "2 horas"));
+                Assert.True(createPO.ComprobarPrecioTotal(Precio(35)));
             }
+
+            // Act
+            createPO.CambiarTiempoReserva(1, tiempo);
+
+            // Assert
+            Assert.True(createPO.ComprobarTiempoReserva(1, tiempo));
+            Assert.True(createPO.ComprobarSubtotal(1, Precio(subtotal)));
+            Assert.True(createPO.ComprobarTiempoReserva(2, "1 hora"));
+            Assert.True(createPO.ComprobarSubtotal(2, Precio(15)));
+            Assert.True(createPO.ComprobarPrecioTotal(Precio(total)));
         }
 
         // TC22: FA 7.4. Impresora no disponible
@@ -299,69 +354,70 @@ namespace AppForSEII.UIT.ReservaImpresora
         public void UC98_TC22_FA7_4_ImpresoraNoDisponible()
         {
             // Arrange
-            const int id = 980022;
-            EjecutarSQL($"""
-                IF EXISTS (SELECT 1 FROM dbo.Impresora3Ds
-                           WHERE Id = {id} OR Nombre = 'Impresora Temporal FA74')
-                    THROW 50003, 'La impresora temporal ya existe', 1;
-                SET IDENTITY_INSERT dbo.Impresora3Ds ON;
-                INSERT INTO dbo.Impresora3Ds
-                    (Id, Nombre, Tipo, Modelo, Descripcion, PrecioKilovatioHora, PrecioReserva)
-                VALUES ({id}, 'Impresora Temporal FA74', 0, 'Modelo prueba',
-                        'Impresora temporal para pruebas', 0.10, 8.00);
-                SET IDENTITY_INSERT dbo.Impresora3Ds OFF;
-                """);
-            try
-            {
-                // Act
-                IniciarReserva(1, id);
-                Assert.True(createPO.ComprobarNumeroImpresoras(2));
-                Assert.True(createPO.ComprobarPrecioTotal(Precio(18)));
-                createPO.IntroducirDatosCliente(nombre, apellidos, direccion, "PayPal");
-                // Retirar la impresora antes de confirmar
-                EjecutarSQL($"""
-                    DELETE FROM dbo.Impresora3Ds
-                    WHERE Id = {id} AND Nombre = 'Impresora Temporal FA74';
-                    IF @@ROWCOUNT <> 1 THROW 50004, 'Impresora temporal no encontrada', 1;
-                    """);
-                createPO.ConfirmarReserva();
-                // Assert
-                Assert.True(listPO.ComprobarAvisoDisponibilidad($"La impresora con id {id} no existe."));
-                Assert.True(listPO.ComprobarImpresoras(catalogo.ToList()));
-                Assert.True(listPO.ComprobarImpresoraNoSeleccionada(id));
-                Assert.True(listPO.ComprobarNumeroImpresorasCarrito(1));
-                Assert.True(listPO.ComprobarImpresoraEnCarrito(1, impresoraA, "1 hora", Precio(10)));
-                Assert.True(listPO.ComprobarPrecioTotal(Precio(10)));
-                listPO.ReservarImpresoras();
-                Assert.True(createPO.ComprobarVista());
-                Assert.True(createPO.ComprobarDatosCliente(nombre, apellidos, direccion, "PayPal"));
-                Assert.True(createPO.ComprobarNumeroImpresoras(1));
-                Assert.True(createPO.ComprobarImpresora(1, catalogo[0], "1 hora", Precio(10)));
-                Assert.True(createPO.ComprobarPrecioTotal(Precio(10)));
-            }
-            finally
-            {
-                // Limpieza si la prueba falla antes de retirar la impresora.
-                EjecutarSQL($"DELETE FROM dbo.Impresora3Ds WHERE Id = {id} AND Nombre = 'Impresora Temporal FA74';");
-            }
+            string direccionPrueba = direccion + limpieza.Marca;
+
+            IniciarReserva(1, 2);
+            Assert.True(createPO.ComprobarImpresora(2, catalogo[1], "1 hora", Precio(15)));
+            Assert.True(createPO.ComprobarPrecioTotal(Precio(25)));
+
+            createPO.IntroducirDatosCliente(nombre, apellidos, direccionPrueba, "PayPal");
+
+            // Act: Elena reserva B antes que Peter
+            ReservarBConOtroUsuario();
+            createPO.ConfirmarReserva();
+
+            // Assert
+            Assert.True(listPO.ComprobarAvisoDisponibilidad(
+                $"La impresora {impresoraB} ya no está disponible."));
+
+            Assert.True(listPO.ComprobarImpresoraNoSeleccionada(2));
+            Assert.True(listPO.ComprobarNumeroImpresorasCarrito(1));
+            Assert.True(listPO.ComprobarImpresoraEnCarrito(1, impresoraA, "1 hora", Precio(10)));
+            Assert.True(listPO.ComprobarPrecioTotal(Precio(10)));
+
+            listPO.ReservarImpresoras();
+
+            Assert.True(createPO.ComprobarVista());
+            Assert.True(createPO.ComprobarDatosCliente(nombre, apellidos, direccionPrueba, "PayPal"));
+            Assert.True(createPO.ComprobarNumeroImpresoras(1));
+            Assert.True(createPO.ComprobarImpresora(1, catalogo[0], "1 hora", Precio(10)));
+            Assert.True(createPO.ComprobarPrecioTotal(Precio(10)));
         }
 
-        // Preparación de datos: solo se utiliza en TC4 y TC22.
-        // La API y la Web deben estar conectadas a esta base local de pruebas.
-        private void EjecutarSQL(string consulta)
+        // Segundo usuario que reserva la impresora B
+        private void ReservarBConOtroUsuario()
         {
-            const string bd = "AppForSEII_Web-UIT-UC98";
-            string sql = "SET XACT_ABORT ON; SET NOCOUNT ON; " +
-                $"IF DB_NAME() <> N'{bd}' THROW 50000, 'Base de datos incorrecta', 1; " + consulta;
-            var inicio = new ProcessStartInfo("sqlcmd") { UseShellExecute = false };
-            foreach (string argumento in new[] {
-                "-S", @"localhost\SQLEXPRESS", "-E", "-C", "-b",
-                "-d", bd, "-l", "10", "-t", "30", "-Q", sql })
-                inicio.ArgumentList.Add(argumento);
-            using var proceso = Process.Start(inicio)
-                ?? throw new InvalidOperationException("No se pudo iniciar sqlcmd");
-            proceso.WaitForExit();
-            Assert.Equal(0, proceso.ExitCode);
+            using var elena = new UCReservaImpresora_UIT(_output);
+
+            elena.Perform_login("elena@uclm.es", "Password1234%");
+            elena.AbrirCatalogo();
+
+            elena.listPO.AnadirImpresora(2);
+            elena.listPO.ReservarImpresoras();
+
+            Assert.True(elena.createPO.ComprobarVista());
+
+            string direccionElena = "Calle Mayor 10" + limpieza.Marca;
+
+            elena.createPO.IntroducirDatosCliente(
+                "Elena", "Navarro", direccionElena, "PayPal");
+
+            elena.createPO.ConfirmarReserva();
+
+            // Comprobar que Elena ha reservado correctamente
+            Assert.True(elena.detailPO.ComprobarVista());
+
+            Assert.True(elena.detailPO.ComprobarDatosCliente(
+                "Elena", "Navarro", direccionElena, "PayPal"));
+
+            Assert.True(elena.detailPO.ComprobarNumeroImpresoras(1));
+
+            var datos = catalogo[1];
+
+            Assert.True(elena.detailPO.ComprobarImpresora(2, datos[0], datos[1],
+                datos[2], datos[3], "1 hora", datos[4], datos[5], Precio(15)));
+
+            Assert.True(elena.detailPO.ComprobarPrecioTotal(Precio(15)));
         }
     }
 }

@@ -156,5 +156,44 @@ namespace AppForSEII.UT.ReservasImpresoraController_test
             Assert.IsType<BadRequestObjectResult>(result);
             Assert.Equal(0, await _context.ReservaImpresoras.CountAsync());
         }
+
+        [Fact]
+        public async Task CreateReservaImpresora_ReturnsBadRequest_WhenImpresoraOcupada()
+        {
+            // Arrange
+            var controller = CrearController();
+
+            var reservaExistente = new ReservaImpresora(
+                DateTime.Now.AddMinutes(-30), "Elena", "Navarro",
+                "Calle Mayor 10", 2.00m, MetodoPago.PayPal);
+
+            var linea = new LineaReserva
+            {
+                TiempoReserva = TiempoReserva.UnaHora,
+                PrecioSubtotal = 2.00m,
+                Impresora3DId = _impresoras[0].Id,
+                Impresora = _impresoras[0],
+                ReservaImpresora = reservaExistente
+            };
+
+            reservaExistente.LineasReserva.Add(linea);
+            _context.ReservaImpresoras.Add(reservaExistente);
+            await _context.SaveChangesAsync();
+
+            var dto = CrearReservaDto();
+            dto.Lineas.Add(CrearLineaDto(_impresoras[0].Id, TiempoReserva.UnaHora));
+
+            // Act
+            var result = await controller.CreateReservaImpresora(dto);
+
+            // Assert
+            var badRequest = Assert.IsType<BadRequestObjectResult>(result);
+            var error = Assert.IsType<ValidationProblemDetails>(badRequest.Value);
+
+            Assert.Equal("La impresora Ender 3 ya no está disponible.",
+                Assert.Single(error.Errors["Impresora3DId"]));
+
+            Assert.Equal(1, await _context.ReservaImpresoras.CountAsync());
+        }
     }
 }
