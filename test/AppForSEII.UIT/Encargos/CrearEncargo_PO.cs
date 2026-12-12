@@ -65,8 +65,38 @@ namespace AppForSEII.UIT.Encargos
         {
             By inputCantidad = By.Id($"cantidad_{piezaId}");
             WaitForBeingVisible(inputCantidad);
-            _driver.FindElement(inputCantidad).Clear();
+            // Se selecciona el valor actual y se escribe encima (así el campo nunca queda vacío)
+            _driver.FindElement(inputCantidad).SendKeys(Keys.Control + "a");
             _driver.FindElement(inputCantidad).SendKeys(cantidad);
+            // Tab hace que Blazor reciba el cambio y recalcule los precios
+            _driver.FindElement(inputCantidad).SendKeys(Keys.Tab);
+        }
+
+        // Espera hasta que el texto de un elemento contenga el esperado (Blazor recalcula los precios al cambiar)
+        private bool EsperarTexto(By elemento, string expectedTexto)
+        {
+            var wait = new WebDriverWait(_driver, TimeSpan.FromSeconds(10));
+            wait.IgnoreExceptionTypes(typeof(NoSuchElementException), typeof(StaleElementReferenceException));
+            try
+            {
+                return wait.Until(d => d.FindElement(elemento).Text.Contains(expectedTexto));
+            }
+            catch (WebDriverTimeoutException)
+            {
+                return false;
+            }
+        }
+
+        // FA 7.3: precio por unidad de una línea (id dinámico precioUnidad_PiezaId)
+        public bool CheckPrecioUnidad(int piezaId, string expectedPrecio)
+        {
+            return EsperarTexto(By.Id($"precioUnidad_{piezaId}"), expectedPrecio);
+        }
+
+        // FA 7.3: precio total del encargo
+        public bool CheckPrecioTotal(string expectedPrecio)
+        {
+            return EsperarTexto(By.Id("PrecioTotal"), expectedPrecio);
         }
 
         // Comprueba las piezas del carrito (nombre)
@@ -117,4 +147,4 @@ namespace AppForSEII.UIT.Encargos
             return _driver.FindElement(encargoCreado).Text.Contains(expectedMessage);
         }
     }
-}
+}

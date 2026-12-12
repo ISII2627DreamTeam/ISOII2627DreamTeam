@@ -10,25 +10,29 @@ namespace AppForSEII.UIT.Encargos
         private ListPiezasParaEncargar_PO listPO;
         private CrearEncargo_PO createPO;
         private DetailPiezaParaEncargar_PO detailPO;
+        private DetailEncargo_PO detailEncargoPO;
 
         // ===== Datos del SeedData =====
         // Piezas (Id, nombre, categoría)
         private const int idEngranaje = 1;
         private const string engranaje = "Engranaje Helicoidal";      // 25,5 g - Decoracion - PLA Blanco y PETG Negro
+        private const int idSoporte = 2;
         private const string soporte = "Soporte Pared";               // 50 g   - MiniaturasYMaquetas - PETG Negro y ABS Rojo
         private const int idFigura = 3;
         private const string figura = "Figura articulada";            // 15 g   - Repuestos - PLA Blanco
 
         // Materiales (Id como texto, porque es el value del <option>)
-        private const string idPLABlanco = "1";                       // stock 10 g
-        private const string idPETGNegro = "2";                       // stock 50 g
-        private const string plaBlanco = "PLA Blanco";
+        private const string idPETGNegro = "2";                       // 0,08 €/g - stock 50 g
+        private const string idABSRojo = "3";                         // 0,06 €/g - stock 50 g
+        private const string plaBlanco = "PLA Blanco";                // 0,05 €/g - stock 10 g
+        private const string petgNegro = "PETG Negro";
 
         public UCEncargos_UIT(ITestOutputHelper output) : base(output)
         {
             listPO = new ListPiezasParaEncargar_PO(_driver, _output);
             createPO = new CrearEncargo_PO(_driver, _output);
             detailPO = new DetailPiezaParaEncargar_PO(_driver, _output);
+            detailEncargoPO = new DetailEncargo_PO(_driver, _output);
         }
 
         // Precondición del caso de uso: el cliente ha iniciado sesión
@@ -78,19 +82,26 @@ namespace AppForSEII.UIT.Encargos
             listPO.FinalizarEncargo();
         }
 
-        // UC_1: flujo básico. Encargo de una pieza con un material válido y stock suficiente
+        // UC_1: flujo básico. Encargo de una pieza con un material válido y stock suficiente,
+        // y se muestra la vista del encargo realizado (paso 7)
         [Fact]
         [Trait("LevelTesting", "Funcional Testing")]
         public void UC_1_FB_EncargoCorrecto()
         {
-            // Act (Engranaje 25,5 g x 1 con PETG Negro: hay 50 g de stock)
-            IrACrearEncargoCon(engranaje);
+            // Act (Soporte 50 g x 1 con ABS Rojo: hay 50 g de stock).
+            // Se usa ABS Rojo para no gastar el PETG Negro del que dependen UC_7 y UC_11.
+            IrACrearEncargoCon(soporte);
             createPO.RellenarDatos("Peter", "Jackson", "Calle Mayor 1, Albacete, España", "666111222", "Encargo de prueba", "Bizum");
-            createPO.ElegirMaterial(idEngranaje, idPETGNegro);
+            createPO.ElegirMaterial(idSoporte, idABSRojo);
             createPO.Confirmar();
 
-            // Assert
-            Assert.True(createPO.CheckEncargoCreado("El encargo se ha realizado correctamente."));
+            // Assert: vista del encargo realizado (50 g x 0,06 €/g = 3,00 €)
+            var expectedPiezas = new List<string[]> {
+                new string[] { soporte, "MiniaturasYMaquetas", "50 g", "ABS Rojo", "1", "3,00 €", "3,00 €" }
+            };
+            Assert.True(detailEncargoPO.CheckDatosEncargo("Peter Jackson", "Calle Mayor 1, Albacete, España", "666111222", "Bizum"));
+            Assert.True(detailEncargoPO.CheckPiezas(expectedPiezas));
+            Assert.True(detailEncargoPO.CheckPrecioTotal("3,00 €"));
         }
 
         // UC_2: filtrar por nombre y por categoría
@@ -160,8 +171,8 @@ namespace AppForSEII.UIT.Encargos
         [Trait("LevelTesting", "Funcional Testing")]
         public void UC_6_FA_SinMaterial()
         {
-            // Act
-            IrACrearEncargoCon(engranaje);
+            // Act (Figura articulada no tiene ningún material disponible, así que no llega material preseleccionado)
+            IrACrearEncargoCon(figura);
             createPO.RellenarDatos("Peter", "Jackson", "Calle Mayor 1, Albacete, España", "666111222", "Encargo de prueba", "PayPal");
             createPO.Confirmar();
 
@@ -169,20 +180,24 @@ namespace AppForSEII.UIT.Encargos
             Assert.True(createPO.CheckErrorsShown("Debes elegir un material para cada pieza."));
         }
 
-        // UC_7: no hay stock suficiente del material (Figura 15 g con PLA Blanco, que solo tiene 10 g)
+        // UC_7: FA 7.4. No hay material suficiente al confirmar: se avisa y se vuelve a la selección de piezas
+        // (Engranaje 25,5 g x 2 = 51 g con PETG Negro, que solo tiene 50 g)
         [Fact]
         [Trait("LevelTesting", "Funcional Testing")]
-        public void UC_7_FA_SinStock()
+        public void UC_7_FA7_4_SinStockVuelveASeleccion()
         {
             // Act
-            IrACrearEncargoCon(figura);
+            IrACrearEncargoCon(engranaje);
             createPO.RellenarDatos("Peter", "Jackson", "Calle Mayor 1, Albacete, España", "666111222", "Encargo de prueba", "TarjetaCredito");
-            createPO.ElegirMaterial(idFigura, idPLABlanco);
+            createPO.ElegirMaterial(idEngranaje, idPETGNegro);
+            createPO.ModificarCantidad(idEngranaje, "2");
             createPO.Confirmar();
 
-            // Assert (mensaje exacto de EncargosController)
-            Assert.True(createPO.CheckErrorsShown(
-                $"Error! No hay suficiente stock del material '{plaBlanco}' para imprimir 1 unidades de '{figura}'."));
+            // Assert: se vuelve a la vista de selección con el aviso (mensaje exacto de EncargosController)
+            // y el carrito se conserva, así que se puede volver a finalizar el encargo
+            Assert.True(listPO.CheckErrorStock(
+                $"Error! No hay suficiente stock del material '{petgNegro}' para imprimir 2 unidades de '{engranaje}'."));
+            Assert.True(listPO.IsFinalizarEncargoVisible());
         }
 
         // UC_8: modificar piezas sin perder los datos introducidos
@@ -208,7 +223,7 @@ namespace AppForSEII.UIT.Encargos
             Assert.True(createPO.CheckLineas(expectedLineas));
         }
 
-        // UC_9: detalle de una pieza existente (Figura articulada: solo PLA Blanco)
+        // UC_9: detalle de una pieza existente desde su enlace en la lista (Figura articulada: solo PLA Blanco)
         [Fact]
         [Trait("LevelTesting", "Funcional Testing")]
         public void UC_9_Detail_PiezaExistente()
@@ -217,8 +232,8 @@ namespace AppForSEII.UIT.Encargos
             var expectedMateriales = new List<string[]> { new string[] { plaBlanco } };
 
             // Act
-            Precondition_perform_login();
-            _driver.Navigate().GoToUrl(_URI + $"encargos/detailpiezaparaencargar?PiezaID={idFigura}");
+            InitialStepsForEncargos();
+            listPO.VerDetallePieza(figura);
 
             // Assert
             Assert.True(detailPO.CheckDatosPieza(figura, "Repuestos"));
@@ -236,6 +251,51 @@ namespace AppForSEII.UIT.Encargos
 
             // Assert
             Assert.True(detailPO.CheckErrorPieza("No existe ninguna pieza con id = 9999"));
+        }
+
+        // UC_11: FA 2.1. El material por defecto no tiene stock y se muestra el más económico disponible
+        // (Engranaje: su material por defecto, PLA Blanco, tiene 10 g y necesita 25,5 g -> se muestra PETG Negro)
+        [Fact]
+        [Trait("LevelTesting", "Funcional Testing")]
+        public void UC_11_FA2_1_MaterialAlternativo()
+        {
+            // Act
+            InitialStepsForEncargos();
+
+            // Assert
+            Assert.True(listPO.CheckMaterialPieza(engranaje, petgNegro));
+            Assert.True(listPO.CheckMaterialPieza(engranaje, "(material por defecto sin stock)"));
+        }
+
+        // UC_12: FA 2.2. Ningún material válido de la pieza tiene stock y se notifica al usuario
+        // (Figura articulada solo admite PLA Blanco: necesita 15 g y hay 10 g)
+        [Fact]
+        [Trait("LevelTesting", "Funcional Testing")]
+        public void UC_12_FA2_2_SinMaterialDisponible()
+        {
+            // Act
+            InitialStepsForEncargos();
+
+            // Assert
+            Assert.True(listPO.CheckMaterialPieza(figura, "Sin material disponible"));
+        }
+
+        // UC_13: FA 7.3. Al cambiar el material se actualizan el precio por unidad y el precio total
+        // (Soporte 50 g: con PETG Negro 50 x 0,08 = 4,00 €; con ABS Rojo 50 x 0,06 = 3,00 €)
+        [Fact]
+        [Trait("LevelTesting", "Funcional Testing")]
+        public void UC_13_FA7_3_CambiarMaterialActualizaPrecio()
+        {
+            // Act
+            IrACrearEncargoCon(soporte);
+            createPO.ElegirMaterial(idSoporte, idPETGNegro);
+            bool precioConPETG = createPO.CheckPrecioUnidad(idSoporte, "4,00 €");
+            createPO.ElegirMaterial(idSoporte, idABSRojo);
+
+            // Assert
+            Assert.True(precioConPETG);
+            Assert.True(createPO.CheckPrecioUnidad(idSoporte, "3,00 €"));
+            Assert.True(createPO.CheckPrecioTotal("3,00 €"));
         }
     }
 }
