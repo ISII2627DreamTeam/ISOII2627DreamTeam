@@ -1,6 +1,5 @@
-using AppForSEII.API.Data;
+using System.Data;
 using Microsoft.Data.SqlClient;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 
 namespace AppForSEII.UIT.ReservaImpresora
@@ -138,25 +137,29 @@ namespace AppForSEII.UIT.ReservaImpresora
         // Eliminar exclusivamente las reservas de esta prueba
         private static async Task BorrarAsync(Guid identificador)
         {
-            var opciones = new DbContextOptionsBuilder<ApplicationDbContext>()
-                .UseSqlServer(ObtenerConexion())
-                .Options;
-
-            using var db = new ApplicationDbContext(opciones);
-
             string marca = $" (UIT-98-{identificador:N})";
-            string pedro = "Calle Mayor 25, Albacete" + marca;
-            string elena = "Calle Mayor 10" + marca;
 
-            await db.ReservaImpresoras
-                .Where(r =>
-                    (r.NombreCliente == "Pedro" &&
-                     r.ApellidosCliente == "García López" &&
-                     r.DireccionFacturacion == pedro) ||
-                    (r.NombreCliente == "Elena" &&
-                     r.ApellidosCliente == "Navarro" &&
-                     r.DireccionFacturacion == elena))
-                .ExecuteDeleteAsync();
+            using var conexion = new SqlConnection(ObtenerConexion());
+            using var comando = conexion.CreateCommand();
+
+            comando.CommandText = """
+                DELETE FROM dbo.ReservaImpresoras
+                WHERE (NombreCliente = N'Pedro'
+                       AND ApellidosCliente = N'García López'
+                       AND DireccionFacturacion = @pedro)
+                   OR (NombreCliente = N'Elena'
+                       AND ApellidosCliente = N'Navarro'
+                       AND DireccionFacturacion = @elena);
+                """;
+
+            comando.Parameters.Add("@pedro", SqlDbType.NVarChar, 200).Value =
+                "Calle Mayor 25, Albacete" + marca;
+
+            comando.Parameters.Add("@elena", SqlDbType.NVarChar, 200).Value =
+                "Calle Mayor 10" + marca;
+
+            await conexion.OpenAsync();
+            await comando.ExecuteNonQueryAsync();
         }
     }
 }
