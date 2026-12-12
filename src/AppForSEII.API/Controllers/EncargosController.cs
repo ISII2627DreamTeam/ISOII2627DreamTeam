@@ -35,20 +35,53 @@ namespace AppForSEII.API.Controllers
             // Consulta asíncrona a la tabla Piezas3D:
             // 1. .Where(): Filtra por 'nombre' si no es nulo ni vacío, y por 'categoria' (convertida a string) si no es nula ni vacía.
             //    Si ambos parámetros llegan como null, devuelve todas las piezas de la tabla.
-            // 2. .Select(): Proyecta cada entidad Pieza3D hacia el DTO PiezaParaEncargarDTO usando su constructor.
+            // 2. .Include(): Carga también los materiales válidos de cada pieza, necesarios para elegir su material por defecto.
             // 3. .ToListAsync(): Ejecuta la consulta en la base de datos y devuelve la lista resultante.
             var piezas = await _context.Piezas3D
+                .Include(p => p.MaterialesValidos)
                 .Where(p => (string.IsNullOrEmpty(nombre) || p.Nombre.Contains(nombre)) &&
                             (string.IsNullOrEmpty(categoria) || p.Categoria.ToString().Contains(categoria)))
-                .Select(p => new PiezaParaEncargarDTO(
-                    p.Id,
-                    p.Nombre,
-                    p.Categoria.ToString(),
-                    p.Peso))
                 .ToListAsync();
 
+            // Se proyecta cada pieza a su DTO y se le asigna el material por defecto (FA 2.1 y FA 2.2).
+            var piezasDTO = new List<PiezaParaEncargarDTO>();
+            foreach (var pieza in piezas)
+            {
+                var piezaDTO = new PiezaParaEncargarDTO(
+                    pieza.Id,
+                    pieza.Nombre,
+                    pieza.Categoria.ToString(),
+                    pieza.Peso);
+
+                // Material por defecto: el primer material válido de la pieza
+                var materialPorDefecto = pieza.MaterialesValidos.OrderBy(m => m.Id).FirstOrDefault();
+                var materialElegido = materialPorDefecto;
+
+                // FA 2.1: si el material por defecto no tiene stock para imprimir una unidad,
+                // se elige el material válido más económico que sí tenga stock suficiente.
+                if (materialPorDefecto == null || materialPorDefecto.StockGramos < pieza.Peso)
+                {
+                    materialElegido = pieza.MaterialesValidos
+                        .Where(m => m.StockGramos >= pieza.Peso)
+                        .OrderBy(m => m.PrecioPorGramo)
+                        .FirstOrDefault();
+                    piezaDTO.EsMaterialAlternativo = materialElegido != null;
+                }
+
+                // FA 2.2: si materialElegido es null, la pieza no tiene ningún material disponible:
+                // el Id del material queda a 0 y el nombre a null para que la vista lo notifique al usuario.
+                if (materialElegido != null)
+                {
+                    piezaDTO.MaterialPorDefectoId = materialElegido.Id;
+                    piezaDTO.MaterialPorDefecto = materialElegido.Nombre;
+                    piezaDTO.PrecioUnidad = pieza.Peso * materialElegido.PrecioPorGramo;
+                }
+
+                piezasDTO.Add(piezaDTO);
+            }
+
             // Devuelve el código de estado HTTP 200 (OK) con la lista de piezas encontradas.
-            return Ok(piezas);
+            return Ok(piezasDTO);
         }
 
 // POST: api/Encargos
@@ -77,7 +110,8 @@ namespace AppForSEII.API.Controllers
             ApellidosCliente = encargoDTO.ApellidosCliente,
             DireccionEnvio = encargoDTO.DireccionEnvio,
             NumeroTelefono = encargoDTO.NumeroTelefono,
-            Descripcion = encargoDTO.Descripcion,
+            // La descripción es opcional: si llega vacía se guarda una cadena vacía
+            Descripcion = encargoDTO.Descripcion ?? string.Empty,
             MetodoPago = encargoDTO.MetodoPago,
             FechaEncargo = DateTime.Now,
             LineasEncargo = new List<LineaEncargo>()

@@ -24,6 +24,20 @@ namespace AppForSEII.API.DTOs.EncargoImpresionDTOs
         [Required]
         public decimal Peso { get; set; }
 
+        // FA 2.1: material con el que se imprimirá la pieza por defecto (Id y nombre).
+        // Es el primer material válido de la pieza; si no tiene stock suficiente para una unidad,
+        // se usa el material válido más económico que sí tenga stock.
+        // FA 2.2: si ningún material válido tiene stock, el Id vale 0 y el nombre null (no hay material disponible).
+        public int MaterialPorDefectoId { get; set; }
+
+        public string? MaterialPorDefecto { get; set; }
+
+        // FA 2.1: true cuando el material por defecto no tenía stock y se muestra el alternativo más económico.
+        public bool EsMaterialAlternativo { get; set; }
+
+        // Paso 3: precio de una unidad con el material por defecto (peso x precio por gramo); 0 si no hay material.
+        public decimal PrecioUnidad { get; set; }
+
         // Constructor parametrizado obligatorio según la rúbrica para proyectar (con .Select) 
         // cada entidad Pieza3D directamente a un PiezaParaEncargarDTO sin usar llaves { }.
         public PiezaParaEncargarDTO(int id, string nombre, string categoria, decimal peso)
