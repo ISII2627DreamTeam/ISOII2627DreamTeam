@@ -1,0 +1,118 @@
+@page "/encargos/detailencargo"
+@using AppForSEII.Web.API
+@* Cliente de la API para obtener el encargo *@
+@inject AppForSEIIAPIClient API
+@* Obliga a iniciar sesión (precondición del caso de uso) *@
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+
+@* ===== 2. HTML ===== *@
+<PageTitle>Detalle del encargo</PageTitle>
+<h3>Encargo realizado</h3>
+
+@* Si no hay encargo se muestra el error; si lo hay, sus datos *@
+@if (encargo == null)
+{
+    <p id="ErrorEncargo">@error</p>
+}
+else
+{
+    @* Paso 7: datos del cliente y del encargo *@
+    <table class="table table-borderless table-sm">
+        <tr>
+            <th>Nombre y apellidos</th>
+            <td id="NombreApellidos">@encargo.NombreCliente @encargo.ApellidosCliente</td>
+        </tr>
+        <tr>
+            <th>Dirección de envío</th>
+            <td id="DireccionEnvio">@encargo.DireccionEnvio</td>
+        </tr>
+        <tr>
+            <th>Número de teléfono</th>
+            <td id="NumeroTelefono">@encargo.NumeroTelefono</td>
+        </tr>
+        <tr>
+            <th>Método de pago</th>
+            <td id="MetodoPago">@encargo.MetodoPago</td>
+        </tr>
+        <tr>
+            <th>Fecha del encargo</th>
+            <td id="FechaEncargo">@encargo.FechaEncargo.ToString("dd/MM/yyyy HH:mm")</td>
+        </tr>
+        <tr>
+            <th>Descripción</th>
+            <td id="Descripcion">@encargo.Descripcion</td>
+        </tr>
+    </table>
+
+    @* Paso 7: piezas encargadas con su material, cantidad y precios *@
+    <h4>Piezas encargadas</h4>
+    <table class="table" id="PiezasEncargadas">
+        <thead>
+            <tr>
+                <th>Pieza</th>
+                <th>Categoría</th>
+                <th>Peso</th>
+                <th>Material</th>
+                <th>Cantidad</th>
+                <th>Precio por unidad</th>
+                <th>Subtotal</th>
+            </tr>
+        </thead>
+        <tbody>
+            @* Una fila por cada línea del encargo *@
+            @foreach (var linea in encargo.LineasEncargo)
+            {
+                <tr>
+                    <td>@linea.NombrePieza</td>
+                    <td>@linea.Categoria</td>
+                    <td>@linea.Peso g</td>
+                    <td>@linea.Material</td>
+                    <td>@linea.Cantidad</td>
+                    <td>@FormatoPrecio(linea.PrecioUnidad)</td>
+                    <td>@FormatoPrecio(linea.Subtotal)</td>
+                </tr>
+            }
+        </tbody>
+        <tfoot>
+            @* colspan="6" junta 6 columnas para que el total quede en la última *@
+            <tr>
+                <th colspan="6" class="text-end">Precio total</th>
+                <td id="PrecioTotal">@FormatoPrecio(encargo.PrecioTotal)</td>
+            </tr>
+        </tfoot>
+    </table>
+}
+
+@* ===== 3. Lógica C# ===== *@
+@code {
+    // Id del encargo que llega en la URL: ...detailencargo?EncargoID=1
+    [Parameter]
+    [SupplyParameterFromQuery]
+    public int EncargoID { get; set; }
+
+    // Encargo que se muestra en la página
+    private EncargoDetalleDTO? encargo;
+
+    // Mensaje si no se encuentra el encargo
+    private string error = "";
+
+    // Al abrir la página se pide el encargo a la API
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            encargo = await API.GetEncargoAsync(EncargoID);
+        }
+        catch (ApiException)
+        {
+            // La API devuelve 404 si no existe un encargo con ese Id
+            encargo = null;
+            error = $"No existe ningún encargo con id = {EncargoID}";
+        }
+    }
+
+    // Muestra un precio con dos decimales en formato español (por ejemplo "3,00 €")
+    private string FormatoPrecio(double precio) =>
+        precio.ToString("0.00", new System.Globalization.CultureInfo("es-ES")) + " €";
+}

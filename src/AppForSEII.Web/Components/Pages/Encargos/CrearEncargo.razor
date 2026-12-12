@@ -15,14 +15,6 @@
 <PageTitle>Finalizar encargo</PageTitle>
 <h3>Finalizar encargo de piezas</h3>
 
-@* Mensaje cuando el encargo se ha creado bien *@
-@if (encargoCreado)
-{
-    <div class="alert alert-success" role="alert" id="EncargoCreado">
-        El encargo se ha realizado correctamente.
-    </div>
-}
-
 @* EditForm: formulario de Blazor ligado al objeto "encargo".
    OnValidSubmit: solo llama a CrearEncargo si los datos son válidos *@
 <EditForm Model="encargo" OnValidSubmit="ConfirmarEncargo">
@@ -76,8 +68,12 @@
         <thead>
             <tr>
                 <th>Pieza</th>
+                <th>Categoría</th>
+                <th>Peso</th>
                 <th>Material</th>
                 <th>Cantidad</th>
+                <th>Precio por unidad</th>
+                <th>Subtotal</th>
             </tr>
         </thead>
         <tbody>
@@ -85,6 +81,9 @@
             {
                 <tr id="Linea_@linea.PiezaId">
                     <td>@NombrePieza(linea.PiezaId)</td>
+                    @* Paso 5: categoría y peso de cada pieza *@
+                    <td>@(PiezaDe(linea.PiezaId)?.Categoria)</td>
+                    <td>@(PiezaDe(linea.PiezaId)?.Peso) g</td>
                     <td>
                         @* Solo se ofrecen los materiales válidos de esa pieza *@
                         <InputSelect @bind-Value="linea.MaterialId" class="form-select" id="@($"material_{linea.PiezaId}")">
@@ -97,9 +96,18 @@
                     </td>
                     @* El cliente puede cambiar las unidades de cada pieza *@
                     <td><InputNumber @bind-Value="linea.Cantidad" class="form-control" id="@($"cantidad_{linea.PiezaId}")" /></td>
+                    @* FA 7.3: el precio por unidad y el subtotal se recalculan al cambiar el material o la cantidad *@
+                    <td id="@($"precioUnidad_{linea.PiezaId}")">@FormatoPrecio(PrecioUnidad(linea))</td>
+                    <td id="@($"subtotal_{linea.PiezaId}")">@FormatoPrecio(Subtotal(linea))</td>
                 </tr>
             }
         </tbody>
+        <tfoot>
+            <tr>
+                <th colspan="6" class="text-end">Precio total</th>
+                <td id="PrecioTotal">@FormatoPrecio(PrecioTotal)</td>
+            </tr>
+        </tfoot>
     </table>
 
     @* Volver a la lista sin perder lo elegido (sigue en el StateContainer).
@@ -126,9 +134,6 @@
     private string errores = "";
     private bool hideErrors => errores.Length == 0;
 
-    // Se pone a true cuando la API crea el encargo
-    private bool encargoCreado = false;
-
     // Materiales válidos de cada pieza (clave = Id de la pieza)
     private Dictionary<int, ICollection<MaterialParaDetalleDTO>> materialesPorPieza = new();
 
@@ -149,13 +154,37 @@
         }
     }
 
+    // Pieza del carrito con ese Id (para mostrar su categoría y peso)
+    private PiezaParaEncargarDTO? PiezaDe(int piezaId) =>
+        encargoState.Piezas.FirstOrDefault(p => p.Id == piezaId);
+
     // Nombre de la pieza para mostrarlo en la tabla
-    private string NombrePieza(int piezaId) =>
-        encargoState.Piezas.FirstOrDefault(p => p.Id == piezaId)?.Nombre ?? "";
+    private string NombrePieza(int piezaId) => PiezaDe(piezaId)?.Nombre ?? "";
 
     // Materiales válidos de una pieza (lista vacía si no se han podido cargar)
     private IEnumerable<MaterialParaDetalleDTO> MaterialesDe(int piezaId) =>
         materialesPorPieza.TryGetValue(piezaId, out var materiales) ? materiales : new List<MaterialParaDetalleDTO>();
+
+    // FA 7.3: precio por unidad = peso de la pieza (g) x precio por gramo del material elegido.
+    // Devuelve null si todavía no se ha elegido material.
+    private double? PrecioUnidad(LineaEncargoParaCrearDTO linea)
+    {
+        var pieza = encargoState.Piezas.FirstOrDefault(p => p.Id == linea.PiezaId);
+        var material = MaterialesDe(linea.PiezaId).FirstOrDefault(m => m.Id == linea.MaterialId);
+        if (pieza == null || material == null)
+            return null;
+        return pieza.Peso * material.PrecioPorGramo;
+    }
+
+    // FA 7.3: subtotal de la línea = precio por unidad x cantidad
+    private double? Subtotal(LineaEncargoParaCrearDTO linea) => PrecioUnidad(linea) * linea.Cantidad;
+
+    // FA 7.3: precio total = suma de los subtotales de las líneas que ya tienen material
+    private double PrecioTotal => encargo.LineasEncargo.Sum(l => Subtotal(l) ?? 0);
+
+    // Muestra un precio con dos decimales en formato español (por ejemplo "4,00 €"), o "-" si aún no se puede calcular
+    private string FormatoPrecio(double? precio) =>
+        precio.HasValue ? precio.Value.ToString("0.00", new System.Globalization.CultureInfo("es-ES")) + " €" : "-";
 
     // Volver a la vista select
     private void ModificarPiezas()
@@ -177,17 +206,31 @@
 
         try
         {
-            // Envía el encargo a la API (POST)
-            await API.PostEncargoImpresionAsync(encargo);
+            // Envía el encargo a la API (POST); la API devuelve el encargo con su Id
+            var encargoRealizado = await API.PostEncargoImpresionAsync(encargo);
 
             // Vacía el carrito para el siguiente encargo
             encargoState.ClearCarrito();
-            encargoCreado = true;
+
+            // Paso 7: se muestra la vista del encargo realizado
+            navigation.NavigateTo($"/encargos/detailencargo?EncargoID={encargoRealizado.Id}");
         }
         catch (ApiException<ValidationProblemDetails> ex)
         {
-            // La API devolvió 400 con la lista de errores (datos vacíos, dirección no válida...)
-            errores = string.Join(" ", ex.Result.Errors.Values.SelectMany(e => e));
+            // La API devolvió 400 con la lista de errores (datos vacíos, material no válido, sin stock...)
+            var mensajes = ex.Result?.Errors?.Values.SelectMany(e => e).ToList() ?? new List<string>();
+
+            // FA 7.4: si falta material para imprimir alguna pieza, se avisa al cliente
+            // y se vuelve a la vista de selección de piezas (paso 4) sin perder el carrito
+            var mensajesStock = mensajes.Where(m => m.Contains("No hay suficiente stock")).ToList();
+            if (mensajesStock.Any())
+            {
+                encargoState.MensajeStock = string.Join(" ", mensajesStock);
+                navigation.NavigateTo("/encargos/listpiezasparaencargar");
+                return;
+            }
+
+            errores = string.Join(" ", mensajes);
         }
         catch (ApiException<string> ex)
         {
@@ -200,4 +243,4 @@
             errores = "Error al procesar el encargo, inténtelo más tarde.";
         }
     }
-}
+}
