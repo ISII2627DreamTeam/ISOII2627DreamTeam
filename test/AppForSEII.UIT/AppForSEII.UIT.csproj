@@ -29,9 +29,4 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
-   <ItemGroup>
-    <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.2" />
-    <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.16" />
-  </ItemGroup>
-
 </Project>

@@ -2,12 +2,11 @@ using AppForSEII.UIT.Shared;
 
 namespace AppForSEII.UIT.ReservaImpresora
 {
-    public class UCReservaImpresora_UIT : UC_UIT, IAsyncLifetime
+    public class UCReservaImpresora_UIT : UC_UIT
     {
         private readonly ListImpresorasParaReservar_PO listPO;
         private readonly CreateReserva_PO createPO;
         private readonly DetailReserva_PO detailPO;
-        private readonly LimpiezaReservas limpieza = new();
 
         // Datos del SeedData
         private const string impresoraA = "Impresora 3D A";
@@ -35,11 +34,6 @@ namespace AppForSEII.UIT.ReservaImpresora
             createPO = new CreateReserva_PO(_driver, _output);
             detailPO = new DetailReserva_PO(_driver, _output);
         }
-
-        // Preparación y limpieza automática de las pruebas
-        public Task InitializeAsync() => limpieza.IniciarAsync();
-
-        public Task DisposeAsync() => limpieza.FinalizarAsync();
 
         private static string Precio(decimal importe) => importe.ToString("N2") + " €";
 
@@ -130,7 +124,7 @@ namespace AppForSEII.UIT.ReservaImpresora
         {
             // Arrange
             _output.WriteLine(caso);
-            string direccionPrueba = direccion + limpieza.Marca;
+            string direccionPrueba = direccion + " (UIT-98)";
 
             // Act: SELECT
             InitialStepsForReservaImpresora();
@@ -183,17 +177,14 @@ namespace AppForSEII.UIT.ReservaImpresora
             Assert.True(detailPO.ComprobarPrecioTotal(Precio(total)));
         }
 
-        // TC4: FA 2.1. No hay impresoras con el nombre buscado
+        // TC4: FA 2.1. No hay impresoras disponibles
+        // Requiere ejecutar previamente dbo.ReservaImpresoras.Ocupar.sql
         [Fact]
         [Trait("LevelTesting", "Funcional Testing")]
-        public void UC98_TC4_FA2_1_NombreSinImpresorasDisponibles()
+        public void UC98_TC4_FA2_1_SinImpresorasDisponibles()
         {
-            // Arrange
-            InitialStepsForReservaImpresora();
-            Assert.True(listPO.ComprobarImpresoras(catalogo.ToList()));
-
             // Act
-            listPO.BuscarImpresoras("Prusa", "Todos");
+            InitialStepsForReservaImpresora();
 
             // Assert
             Assert.True(listPO.ComprobarNoHayImpresoras());
@@ -354,7 +345,7 @@ namespace AppForSEII.UIT.ReservaImpresora
         public void UC98_TC22_FA7_4_ImpresoraNoDisponible()
         {
             // Arrange
-            string direccionPrueba = direccion + limpieza.Marca;
+            string direccionPrueba = direccion + " (UIT-98)";
 
             IniciarReserva(1, 2);
             Assert.True(createPO.ComprobarImpresora(2, catalogo[1], "1 hora", Precio(15)));
@@ -397,7 +388,7 @@ namespace AppForSEII.UIT.ReservaImpresora
 
             Assert.True(elena.createPO.ComprobarVista());
 
-            string direccionElena = "Calle Mayor 10" + limpieza.Marca;
+            string direccionElena = "Calle Mayor 10 (UIT-98)";
 
             elena.createPO.IntroducirDatosCliente(
                 "Elena", "Navarro", direccionElena, "PayPal");

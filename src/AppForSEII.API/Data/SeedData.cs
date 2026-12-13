@@ -144,7 +144,7 @@ namespace AppForSEII.API.Data {
                 var impresoras = dbContext.Impresora3Ds.Select(i => i).ToListAsync();
 
                 if (impresoras.Result.Count >= 3) {
-                    var reserva = new ReservaImpresora(DateTime.Now.AddDays(-7), "Peter", "Jackson", "Calle de la Universidad, 1, 13071 Ciudad Real, España", 0m, MetodoPago.PayPal);
+                    var reserva = new ReservaImpresora(DateTime.Now, "Peter", "Jackson", "Calle de la Universidad, 1, 13071 Ciudad Real, España", 0m, MetodoPago.PayPal);
 
                     var linea1 = new LineaReserva(TiempoReserva.DosHoras, impresoras.Result[0].PrecioReserva * 2, impresoras.Result[0].Id, 0);
                     linea1.Impresora = impresoras.Result[0];
