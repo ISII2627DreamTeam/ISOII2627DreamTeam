@@ -137,7 +137,7 @@ namespace AppForSEII.UIT.CompraModelos3D
         // UC2_5: FA 7.1. Faltan datos obligatorios o precio inválido
         [Theory]
         [InlineData("", modelo1Categoria, modelo1Formato, "15", "Nombre")]
-        [InlineData(modelo1Nombre, "", modelo1Formato, "15", "Categoria")]
+        [InlineData(modelo1Nombre, "", modelo1Formato, "15", "La categoría es obligatoria")]
         [InlineData(modelo1Nombre, modelo1Categoria, modelo1Formato, "0", "Precio")]
         [Trait("LevelTesting", "Funcional Testing")]
         public void UC2_5_FA7_1_FaltanDatosObligatorios(string nombre, string categoria,
