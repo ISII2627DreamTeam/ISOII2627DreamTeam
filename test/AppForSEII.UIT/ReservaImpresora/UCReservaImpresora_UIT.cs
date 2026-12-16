@@ -410,5 +410,71 @@ namespace AppForSEII.UIT.ReservaImpresora
 
             Assert.True(elena.detailPO.ComprobarPrecioTotal(Precio(15)));
         }
+
+        //Examen
+         // TC5, TC6 y TC7: FA 2.2. Filtrar impresoras
+        [Fact]
+        [Trait("LevelTesting", "Funcional Testing")]
+        public void UC98_TC23_Examen()
+        {
+            // Arrange
+            _output.WriteLine("UC98_TC23");
+            var esperadas = new List<string[]> { catalogo[1] };
+            string direccionPrueba = direccion + " (UIT-98)";
+
+
+            // Act
+            InitialStepsForReservaImpresora();
+            listPO.BuscarImpresoras("", "Resina");
+
+            // Assert
+            Assert.True(listPO.ComprobarImpresoras(esperadas));
+            
+
+             listPO.AnadirImpresora(2);
+                var d = catalogo[1];
+
+                Assert.True(listPO.ComprobarImpresoraEnCarrito(
+                    2, d[0], "1 hora", d[5]));
+                    Assert.True(listPO.ComprobarPrecioTotal(Precio(15)));
+
+                     var esperadas2 = new List<string[]> { catalogo[0] };
+                     listPO.BuscarImpresoras(impresoraA, "Todos");
+
+            // Assert
+            Assert.True(listPO.ComprobarImpresoras(esperadas2));
+            
+             listPO.AnadirImpresora(1);
+                var d2 = catalogo[0];
+
+                Assert.True(listPO.ComprobarImpresoraEnCarrito(
+                    1, d2[0], "1 hora", d2[5]));
+                Assert.True(listPO.ComprobarPrecioTotal(Precio(25)));
+
+                listPO.ReservarImpresoras();
+                createPO.ModificarImpresoras();
+                
+
+            listPO.EliminarImpresora(2);
+            Assert.True(listPO.ComprobarImpresoraEnCarrito(
+                1, impresoraA, "1 hora", Precio(10)));
+
+            listPO.ReservarImpresoras(); 
+             createPO.IntroducirDatosCliente(nombre, apellidos, direccionPrueba, "Bizum");
+            DateTime desde = DateTime.Now;
+            createPO.ConfirmarReserva(); 
+
+            Assert.True(detailPO.ComprobarVista());
+            Assert.True(detailPO.ComprobarDatosCliente(
+                nombre, apellidos, direccionPrueba, "Bizum"));
+
+            Assert.True(detailPO.ComprobarFechaReserva(desde, DateTime.Now));
+            Assert.True(detailPO.ComprobarNumeroImpresoras(1));
+            Assert.True(detailPO.ComprobarPrecioTotal(Precio(10)));
+                
+
+        }
+
+        
     }
 }
