@@ -76,11 +76,14 @@
         @* Carrito: se oculta si está vacío, así no se puede continuar con la compra *@
         <div class="col-md-4" hidden="@hideCarrito">
             <h4>Carrito</h4>
-            <button class="btn btn-light mb-2"
-                    id="removeModelo_@modelo.Nombre"
-                    @onclick="RemoveModelo">
-                x @modelo.Nombre (@modelo.Precio €)
-            </button>
+            @foreach (var m in modeloState.Carrito)
+            {
+                <button class="btn btn-light mb-2 d-block"
+                        id="removeModelo_@m.Nombre"
+                        @onclick="() => RemoveModelo(m)">
+                    x @m.Nombre (@m.Precio €)
+                </button>
+            }
 
             @* Acción: pasar a la página de crear la compra *@
             <div>
@@ -104,7 +107,6 @@
     private string? categoriaModelo;
 
     // El carrito se guarda en el StateContainer
-    private Modelo3DDetailDTO modelo => modeloState.Modelo3D;
     private bool hideCarrito => !modeloState.HasSelectedModelo;
 
     // Al abrir la página se cargan todos los modelos 3D
@@ -127,12 +129,13 @@
         }
     }
 
-    // Selecciona el modelo 3D en el carrito
+    // Añade el modelo 3D al carrito
     private void SelectModelo(Modelo3DDTO modeloSeleccionado) =>
         modeloState.SelectModelo3D(modeloSeleccionado);
 
-    // Quita el modelo 3D del carrito
-    private void RemoveModelo() => modeloState.ClearCarrito();
+    // Quita solo el modelo 3D pulsado del carrito
+    private void RemoveModelo(Modelo3DDTO modeloSeleccionado) =>
+        modeloState.RemoveModeloFromCarrito(modeloSeleccionado);
 
     // Pasa a la página de crear la compra
     private void FinalizarCompra() =>
