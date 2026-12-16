@@ -40,27 +40,38 @@ namespace AppForSEII.UIT.CompraModelos3D
         public void BuscarModelos3D(string nombre, string categoria)
         {
             WaitForBeingVisible(inputNombre);
-            _driver.FindElement(inputNombre).Clear();
-            if (nombre != "")
-                _driver.FindElement(inputNombre).SendKeys(nombre);
-
-            _driver.FindElement(inputCategoria).Clear();
-            if (categoria != "")
-                _driver.FindElement(inputCategoria).SendKeys(categoria);
-
+            EscribirFiltro(inputNombre, nombre);
+            EscribirFiltro(inputCategoria, categoria);
             _driver.FindElement(buttonBuscar).Click();
         }
 
-        // Comprueba las filas de la tabla de modelos 3D
+        // Selecciona todo y borra para que Blazor dispare @bind incluso al vaciar un filtro previo
+        private void EscribirFiltro(By campo, string texto)
+        {
+            var el = _driver.FindElement(campo);
+            el.Click();
+            el.SendKeys(Keys.Control + "a");
+            el.SendKeys(Keys.Backspace);
+            if (texto != "")
+                el.SendKeys(texto);
+            el.SendKeys(Keys.Tab);
+        }
+
+        // Comprueba las filas de la tabla de modelos 3D (esperando también a que cambie el contenido tras filtrar)
         public bool CheckListaModelos3D(List<string[]> expectedModelos)
         {
             var wait = new WebDriverWait(_driver, TimeSpan.FromSeconds(10));
             wait.IgnoreExceptionTypes(typeof(NoSuchElementException), typeof(StaleElementReferenceException));
             try
             {
-                wait.Until(d => d.FindElement(tableOfModelos3D)
-                    .FindElement(By.TagName("tbody"))
-                    .FindElements(By.TagName("tr")).Count == expectedModelos.Count);
+                wait.Until(d =>
+                {
+                    var rows = d.FindElement(tableOfModelos3D)
+                        .FindElement(By.TagName("tbody"))
+                        .FindElements(By.TagName("tr"));
+                    return rows.Count == expectedModelos.Count &&
+                           (expectedModelos.Count == 0 || rows[0].Text.Contains(expectedModelos[0][0]));
+                });
             }
             catch (WebDriverTimeoutException) { }
 
@@ -80,6 +91,7 @@ namespace AppForSEII.UIT.CompraModelos3D
             By buttonAdd = By.Id($"modeloToBuy_{nombre}");
             WaitForBeingClickable(buttonAdd);
             _driver.FindElement(buttonAdd).Click();
+            WaitForBeingVisible(By.Id($"removeModelo_{nombre}"));
         }
 
         // Quita un modelo del carrito (id dinámico removeModelo_Nombre)
@@ -88,6 +100,9 @@ namespace AppForSEII.UIT.CompraModelos3D
             By buttonRemove = By.Id($"removeModelo_{nombre}");
             WaitForBeingClickable(buttonRemove);
             _driver.FindElement(buttonRemove).Click();
+
+            var wait = new WebDriverWait(_driver, TimeSpan.FromSeconds(5));
+            wait.Until(d => d.FindElements(buttonRemove).Count == 0);
         }
 
         // FA 5: si el carrito está vacío el botón "Finalizar compra" no se ve
