@@ -206,5 +206,37 @@ namespace AppForSEII.UIT.CompraAccesorios
             // Select
             Assert.True(listPO.CheckNoAccesorios("No se han encontrado accesorios."));
         }
+
+        //EXAMEN
+        [Fact]
+        [Trait("LevelTesting", "Funcional Testing")]
+        public void FB_AF2_2_AF2_2_AF7_2()
+        {
+            // Arrange
+            var expectedLineas = new List<string[]> { new string[] { boquilla, "Boquillas", "Ender 3", "1" } };
+
+            // Act
+            InitialStepsForCompraAccesorios();
+            
+            listPO.BuscarAccesorios("","Herramientas");
+            InitialStepsForCompraAccesorios();
+            listPO.AddAccesorio(alicates);
+            listPO.AddAccesorio(alicates);
+            listPO.BuscarAccesorios("Boquilla","Todas");
+            listPO.AddAccesorio(boquilla);
+
+            listPO.FinalizarCompra();
+            
+            createPO.RellenarDatos("Peter", "Jackson", "Calle Mayor 1", "666111222", "Bizum");
+            createPO.ModificarAccesorios();
+            listPO.RemoveAccesorioDelCarrito(alicates);
+            listPO.FinalizarCompra();
+            createPO.Confirmar();
+
+            // Assert
+            // Detail
+            Assert.True(detailPO.CheckDatosCompra("Peter Jackson", "Calle Mayor 1", "666111222", "Bizum"));
+            Assert.True(detailPO.CheckAccesoriosComprados(expectedLineas));
+        }
     }
 }
