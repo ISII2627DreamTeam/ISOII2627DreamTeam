@@ -14,7 +14,13 @@ namespace AppForSEII.Web
         // "Añádelo sin duplicados". Si el accesorio ya está, no se vuelve a añadir
         public void AddAccesorioToCompra(AccesorioDTO accesorio)
         {
-            if (!Compra.Lineas.Any(l => l.NombreAccesorio == accesorio.Nombre))
+            var linea = Compra.Lineas.FirstOrDefault(l => l.NombreAccesorio == accesorio.Nombre);
+            if(linea != null)
+            {
+                linea.Cantidad++;
+            }
+            else
+            {
                 Compra.Lineas.Add(new LineaCompraAccesorioDTO()
                 {
                     AccesorioId = accesorio.Id,
@@ -23,7 +29,9 @@ namespace AppForSEII.Web
                     Compatibilidad = accesorio.Compatibilidad,
                     PrecioUnidad = accesorio.Precio,
                     Cantidad = 1
-                });
+                });  
+            }
+              
         }
 
         // "Elimina un item"
