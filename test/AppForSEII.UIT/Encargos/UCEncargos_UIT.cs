@@ -297,5 +297,42 @@ namespace AppForSEII.UIT.Encargos
             Assert.True(createPO.CheckPrecioUnidad(idSoporte, "3,00 €"));
             Assert.True(createPO.CheckPrecioTotal("3,00 €"));
         }
+
+        [Fact]
+        [Trait("LevelTesting", "Funcional Testing")]
+        public void UC_14_ExamenSPR3()
+        {   //Arrange
+            var expectedEngranaje = new List<string[]> {new string[] {engranaje, "Decoracion"}};
+            var expectedSoporte = new List<string[]> {new string[] {soporte, "MiniaturasYMaquetas"}};
+            var expectedPiezas = new List<string[]> {new string[] { soporte, "MiniaturasYMaquetas", "50 g", "ABS Rojo", "1", "3,00 €", "3,00 €" }};
+
+            //Act
+
+            InitialStepsForEncargos();
+            listPO.BuscarPiezas("Engranaje", "Todas");
+            Assert.True(listPO.CheckListaPiezas(expectedEngranaje));
+            listPO.AddPieza(engranaje);
+
+            listPO.BuscarPiezas("", "MiniaturasYMaquetas");
+            Assert.True(listPO.CheckListaPiezas(expectedSoporte));
+            listPO.AddPieza(soporte);
+            listPO.FinalizarEncargo();
+
+            createPO.ModificarPiezas();
+            listPO.RemovePiezaDelCarrito(engranaje);
+
+            listPO.FinalizarEncargo();
+            createPO.RellenarDatos("Peter", "Jackson", "Calle Mayor 1, Albacete, España", "666111222", "Encargo de prueba", "PayPal");
+            createPO.ElegirMaterial(idSoporte, idABSRojo);
+            createPO.Confirmar();
+
+            //Assert
+
+            Assert.True(detailEncargoPO.CheckPiezas(expectedPiezas));
+            Assert.True(detailEncargoPO.CheckPrecioTotal("3,00 €"));
+        }
     }
+
+
+
 }
