@@ -11,7 +11,7 @@ namespace AppForSEII.Web
             Lineas = new List<LineaCompraAccesorioDTO>()
         };
 
-        // "Añádelo sin duplicados". Si el accesorio ya está, no se vuelve a añadir
+        // "Añádelo con duplicados". Si el accesorio ya está, se añade otra línea
         public void AddAccesorioToCompra(AccesorioDTO accesorio)
         {
             var linea = Compra.Lineas.FirstOrDefault(l => l.NombreAccesorio == accesorio.Nombre);

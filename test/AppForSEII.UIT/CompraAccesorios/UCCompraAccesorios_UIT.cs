@@ -219,13 +219,15 @@ namespace AppForSEII.UIT.CompraAccesorios
             InitialStepsForCompraAccesorios();
             
             listPO.BuscarAccesorios("","Herramientas");
+            InitialStepsForCompraAccesorios();
+            listPO.AddAccesorio(alicates);
             listPO.AddAccesorio(alicates);
             listPO.BuscarAccesorios("Boquilla","Todas");
             listPO.AddAccesorio(boquilla);
 
             listPO.FinalizarCompra();
             
-            createPO.RellenarDatos("Peter", "Jackson", "Calle Mayor 1", "666111222", "Paypal");
+            createPO.RellenarDatos("Peter", "Jackson", "Calle Mayor 1", "666111222", "Bizum");
             createPO.ModificarAccesorios();
             listPO.RemoveAccesorioDelCarrito(alicates);
             listPO.FinalizarCompra();
@@ -233,7 +235,7 @@ namespace AppForSEII.UIT.CompraAccesorios
 
             // Assert
             // Detail
-            Assert.True(detailPO.CheckDatosCompra("Peter Jackson", "Calle Mayor 1", "666111222", "PayPal"));
+            Assert.True(detailPO.CheckDatosCompra("Peter Jackson", "Calle Mayor 1", "666111222", "Bizum"));
             Assert.True(detailPO.CheckAccesoriosComprados(expectedLineas));
         }
     }
