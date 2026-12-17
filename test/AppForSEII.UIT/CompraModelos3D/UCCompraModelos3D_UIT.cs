@@ -214,5 +214,70 @@ namespace AppForSEII.UIT.CompraModelos3D
             // Assert
             Assert.True(createPO.CheckWarningLicenciaExpiracion(expectedWarning));
         }
+
+        
+        [Fact]
+        [Trait("LevelTesting", "Funcional Testing")]
+        public void UC_EXAMEN_SPRINT3()
+        {
+        
+            var expectedModelo1 = new List<string[]>
+            {
+                new string[] {modelo1Nombre, modelo1Categoria, modelo1Formato}
+            };
+             var expectedModelo2 = new List<string[]>
+            {
+                new string[] {modelo2Nombre, modelo2Categoria, modelo2Formato}
+            };
+
+            string nombreCompra = "Pieza Examen Compra";
+            string categoriaCompra = "ExamenCompra";
+            string precioCompra = "12";
+            string licencia = "Licencia Comercial";
+            string fechaEsperada = DateTime.Today.AddYears(1).ToString("dd/MM/yyyy");
+            var expectedLicencias = new List<string[]> { new string[] { licencia, fechaEsperada } };
+
+        
+            //ACT
+
+            //Inicia Sesión, se mete en CompraModelos3D...
+            InitialStepsForCompraModelos3D();
+
+            
+            //Buscamos el 1º Modelo por nombre, vemos que es el esperado y lo añadimos
+            listPO.BuscarModelos3D(modelo1Nombre,"");
+            Assert.True(listPO.CheckListaModelos3D(expectedModelo1));
+            listPO.AddModelo(modelo1Nombre);
+
+            //Buscamos el 2º Modelo por categoria, vemos que es el esperado y lo añadimos
+            listPO.BuscarModelos3D("", modelo2Categoria);
+            Assert.True(listPO.CheckListaModelos3D(expectedModelo2));
+            listPO.AddModelo(modelo2Nombre);
+
+            //Comprobamos que los dos modelos estén en el carrito
+            Assert.True(listPO.IsModeloEnCarrito(modelo1Nombre)); 
+            Assert.True(listPO.IsModeloEnCarrito(modelo2Nombre));
+
+
+            //Finalizamos la compra, pero volvemos. Quitamos el modelo1 y comprobamos que siga el 2º
+            listPO.FinalizarCompra();
+            createPO.ModificarModelo();
+            listPO.RemoveModeloDelCarrito(modelo1Nombre);
+            Assert.True(listPO.IsModeloEnCarrito(modelo2Nombre));
+
+            //Finalizar la compra finalmente introduciendo los datos de compra
+            listPO.FinalizarCompra();
+            Assert.Equal(modelo2Nombre, createPO.GetNombre());
+            createPO.RellenarDatos(nombreCompra,categoriaCompra, modelo2Formato, precioCompra);
+            createPO.AddLicencia(licencia);
+            createPO.Confirmar();
+
+            //Comprobamos que estén bien los datos de compra y la licencia.            
+            Assert.True(detailPO.CheckDatosModelo(nombreCompra,categoriaCompra,modelo2Formato,precioCompra));
+            Assert.True(detailPO.CheckLicencias(expectedLicencias));
+
+
+
+        }
     }
 }
